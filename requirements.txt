@@ -5,3 +5,7 @@ chromadb
 google-genai
 Pillow
 python-dotenv
+pandas
+xlsxwriter
+requests
+pypdf

@@ -1,5 +1,32 @@
+# Bí mật & môi trường Python
 .env
 __pycache__/
 venv/
 .venv/
 *.pyc
+LIVE_PROGRESS.md
+
+# CSDL SQLite runtime & tệp nhật ký/tạm SQLite
+storage/*.sqlite3
+storage/*.sqlite3-wal
+storage/*.sqlite3-shm
+storage/*.sqlite3-journal
+
+# Bản sao lưu, báo cáo đánh giá/kiểm thử & thư mục cách ly
+storage/backups/
+storage/exports/*.xlsx
+storage/exports/*.doc
+storage/reports/
+storage/quarantine_*/
+latest_eval_summary.json
+!storage/exports/.gitkeep
+!storage/raw_data/.gitkeep
+
+# Vector database cục bộ & thư mục tạm
+chroma_db/
+scratch/
+
+# Tệp tạm / log phát sinh & shortcut sinh tự động theo máy cục bộ
+*.tmp
+*.log
+PhiTutor.lnk

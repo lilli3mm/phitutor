@@ -1,0 +1,111 @@
+{
+  "SGK KHTN 6 CD.pdf": {
+    "schema_version": 2,
+    "filename": "SGK KHTN 6 CD.pdf",
+    "lop": "6",
+    "offset": 1,
+    "segments": [
+      {
+        "min_book_page": 1,
+        "offset": 1
+      }
+    ],
+    "total_pages": 182,
+    "file_size": 89872598,
+    "source": "verified_canh_dieu_scan"
+  },
+  "SGK KHTN 7 CD.pdf": {
+    "schema_version": 2,
+    "filename": "SGK KHTN 7 CD.pdf",
+    "lop": "7",
+    "offset": 1,
+    "segments": [
+      {
+        "min_book_page": 1,
+        "offset": 1
+      }
+    ],
+    "total_pages": 174,
+    "file_size": 65956992,
+    "source": "verified_canh_dieu_scan"
+  },
+  "SGK KHTN 8 CD.pdf": {
+    "schema_version": 2,
+    "filename": "SGK KHTN 8 CD.pdf",
+    "lop": "8",
+    "offset": 1,
+    "segments": [
+      {
+        "min_book_page": 1,
+        "offset": 1
+      }
+    ],
+    "total_pages": 210,
+    "file_size": 46761397,
+    "source": "verified_canh_dieu_scan"
+  },
+  "SGK KHTN 9 CD.pdf": {
+    "schema_version": 2,
+    "filename": "SGK KHTN 9 CD.pdf",
+    "lop": "9",
+    "offset": 1,
+    "segments": [
+      {
+        "min_book_page": 1,
+        "offset": 1
+      },
+      {
+        "min_book_page": 91,
+        "offset": 2
+      }
+    ],
+    "total_pages": 220,
+    "file_size": 38167443,
+    "source": "verified_canh_dieu_scan"
+  },
+  "SGK VL 10 CD.pdf": {
+    "schema_version": 2,
+    "filename": "SGK VL 10 CD.pdf",
+    "lop": "10",
+    "offset": 1,
+    "segments": [
+      {
+        "min_book_page": 1,
+        "offset": 1
+      }
+    ],
+    "total_pages": 122,
+    "file_size": 44659996,
+    "source": "verified_canh_dieu_scan"
+  },
+  "SGK VL 11 CD.pdf": {
+    "schema_version": 2,
+    "filename": "SGK VL 11 CD.pdf",
+    "lop": "11",
+    "offset": 2,
+    "segments": [
+      {
+        "min_book_page": 1,
+        "offset": 2
+      }
+    ],
+    "total_pages": 111,
+    "file_size": 22010005,
+    "source": "verified_canh_dieu_scan"
+  },
+  "SGK VL 12 CD.pdf": {
+    "schema_version": 2,
+    "filename": "SGK VL 12 CD.pdf",
+    "lop": "12",
+    "offset": 2,
+    "segments": [
+      {
+        "min_book_page": 1,
+        "offset": 2
+      }
+    ],
+    "total_pages": 119,
+    "file_size": 33913379,
+    "source": "verified_canh_dieu_scan"
+  }
+}
