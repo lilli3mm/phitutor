@@ -47,7 +47,7 @@ phitutor/
 ├── build_db.py                                 # Lập chỉ mục ChromaDB (vat_ly_canh_dieu_gemini / vat_ly_canh_dieu)
 ├── eval_benchmark.py                           # Chạy benchmark định lượng 5 chỉ số & xuất báo cáo Excel
 ├── audit_dataset.py                            # Kiểm toán mmkg_dataset.json, 7 lớp, LaTeX & ảnh
-├── verify_system_gates.py                      # Cổng kiểm định tự động chỉ đọc (15 cổng PASS/FAIL)
+├── verify_system_gates.py                      # Cổng kiểm định tự động chỉ đọc (17 cổng PASS/FAIL)
 ├── import_excel_to_dataset.py                  # Công cụ nạp/chuyển đổi Excel vào dataset
 ├── xlsx_reader.py                              # Bộ đọc tệp Excel phục vụ nạp dữ liệu
 ├── index.html                                  # Giao diện đơn trang 5 không gian tách biệt + KaTeX + marked
@@ -88,7 +88,7 @@ phitutor/
 3. **Tầng 3 — Phân quyền sở hữu tệp (`.agent/TEAM_CHARTER.md` & `.agent/agents/01..05*.md`):**
    - Mỗi chuyên gia (`01` Backend, `02` AI/RAG, `03` Frontend/PWA, `04` Chuyên môn Vật lý 6–12, `05` Data & QA Gatekeeper) chỉ có quyền sửa độc lập trên nhóm tệp sở hữu của mình; mọi tác động chéo tầng phải phối hợp theo giao thức, không sửa đè.
 4. **Tầng 4 — Chu trình thực thi & Kiểm định (`.agent/workflows/`):**
-   - Mọi thay đổi bám theo `strict_engineering_cycle.md` và nhánh công việc tương ứng (`wf-01`..`wf-05`), kết thúc bằng cổng tự động 15 cổng tại `wf-06-automated-security-and-e2e-gate.md` (`verify_system_gates.py`) và nghiệm thu cổng `8000` theo `skill-qa-barem.md`.
+   - Mọi thay đổi bám theo `strict_engineering_cycle.md` và nhánh công việc tương ứng (`wf-01`..`wf-05`), kết thúc bằng cổng tự động 17 cổng tại `wf-06-automated-security-and-e2e-gate.md` (`verify_system_gates.py`) và nghiệm thu cổng `8000` theo `skill-qa-barem.md`.
 
 ---
 
@@ -104,7 +104,7 @@ phitutor/
    - Backend tách session (`auth_sessions`, `teacher_sessions`, `admin_sessions`), băm mật khẩu `PBKDF2-HMAC-SHA256`, khóa đăng ký công khai `/api/auth/register` chỉ cấp vai trò `student` (tài khoản `teacher` yêu cầu quyền `admin` hoặc `TEACHER_INVITE_CODE`), bảo vệ `/api/admin/*` bằng `@require_admin`, `/api/teacher/*` bằng `@require_teacher_or_admin`, và tắt `debug` mặc định theo biến môi trường `FLASK_DEBUG`.
    - Frontend `index.html` cô lập 5 container (`#authGate`, `#student-workspace`, `#teacher-workspace`, `#admin-workspace`, `#exam-workspace`), tại một thời điểm chỉ hiển thị 1 khung và đồng bộ cache qua `sw.js` (`Network-First`, định danh `phitutor-v<N>`).
 4. **Luồng Đồng bộ Dữ liệu, ChromaDB & Benchmark:**
-   - Dữ liệu mới từ Google Sheets hoặc `storage/raw_data/` đi qua `POST /api/admin/sync-dataset` (`admin_data_service.py`, hỗ trợ **Dry Run**) → kiểm toán bằng `audit_dataset.py` → lập chỉ mục `build_db.py` / `/api/admin/sync-vectors` → đánh giá định lượng `eval_benchmark.py` / `/api/benchmark/run` xuất `storage/exports/evaluation_report.xlsx` và kiểm chứng hồi quy qua `verify_system_gates.py` (15 cổng).
+   - Dữ liệu mới từ Google Sheets hoặc `storage/raw_data/` đi qua `POST /api/admin/sync-dataset` (`admin_data_service.py`, hỗ trợ **Dry Run**) → kiểm toán bằng `audit_dataset.py` → lập chỉ mục `build_db.py` / `/api/admin/sync-vectors` → đánh giá định lượng `eval_benchmark.py` / `/api/benchmark/run` xuất `storage/exports/evaluation_report.xlsx` và kiểm chứng hồi quy qua `verify_system_gates.py` (17 cổng).
    - Các kịch bản kiểm thử tương tác chat & RAG (tình huống bẫy biên tại `tests/rag_edge_cases.json` và bộ câu chuẩn 7 khối lớp tại `tests/golden_chat_tests.json`) được tách độc lập khỏi `mmkg_dataset.json` để giữ sạch kho học liệu SGK.
 
 ---

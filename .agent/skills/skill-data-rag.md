@@ -17,6 +17,7 @@
   - Hình minh họa chỉ lấy tối đa 1–2 ảnh thuộc bản ghi top-1/top-2 cùng khối lớp, khử trùng lặp qua `seen_images`; tệp trong `images/` dùng ASCII slug sạch.
 
 ## 3. Điều cấm
+- Cấm tự ý thêm/xóa câu hỏi trực tiếp trong `mmkg_dataset.json`; mọi câu hỏi mới chỉ được đưa vào qua Google Sheet / Excel nguồn (để người dùng kiểm duyệt), sau đó đồng bộ bằng `import_excel_to_dataset.py` hoặc nút đồng bộ Sheet trong Admin (`admin_data_service.sync_dataset()`).
 - Cấm tự sinh câu hỏi giả khi bộ lọc thiếu dữ liệu (trả về trạng thái rỗng kèm thông báo rõ).
 - Cấm ghi đè/xóa kho vector `chroma_db/` đang ổn định hoặc sửa/xóa 7 PDF gốc trong `textbooks/` khi chưa được duyệt.
 - Cấm để lệnh LaTeX trần ngoài `$...$` / `$$...$$` hoặc dùng ảnh lệch STT (`STT+66`).

@@ -1,0 +1,21 @@
+{
+  "backup_dir": "C:\\Users\\maita\\OneDrive\\File\\DuAn_VatLy_RAG\\phitutor\\storage\\backups\\exam_ref_pre_load_20261216_091605",
+  "sqlite_counts": {
+    "exam_reference_sources": 15,
+    "exam_reference_structures": 7,
+    "exam_reference_items": 2743,
+    "published_structures": 0,
+    "teacher_exams_untouched": 2
+  },
+  "files": {
+    "catalog_manifest": "C:\\Users\\maita\\OneDrive\\File\\DuAn_VatLy_RAG\\phitutor\\storage\\reference_exams\\catalog_manifest.json",
+    "structure_templates": "C:\\Users\\maita\\OneDrive\\File\\DuAn_VatLy_RAG\\phitutor\\storage\\reference_exams\\structure_templates.json",
+    "reference_items_index": "C:\\Users\\maita\\OneDrive\\File\\DuAn_VatLy_RAG\\phitutor\\storage\\reference_exams\\reference_items_index.json"
+  },
+  "timings_seconds": {
+    "scan_sources": 4.387,
+    "normalize_and_load": 0.148,
+    "verify_index": 0.014,
+    "total_loader": 4.609
+  }
+}

@@ -1,10 +1,11 @@
 from collections import Counter
 import csv
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import io
 import json
 import os
 import re
+import threading
 import unicodedata
 from urllib.parse import parse_qs, urlparse
 import xml.etree.ElementTree as ET
@@ -805,3 +806,216 @@ def export_user_data_xlsx() -> str:
       writer.sheets[sheet_name].set_column("A:I", 24)
 
   return USER_EXPORT_XLSX_PATH
+
+
+_GSHEET_SYNC_LOCK = threading.Lock()
+_GSHEET_SYNC_RUNNING = False
+_GSHEET_SYNC_PENDING = False
+
+
+def _is_test_user_id(uid: str) -> bool:
+  u = str(uid or "").strip().lower()
+  if not u:
+    return False
+  return u.startswith((
+      "test_",
+      "sim_",
+      "load_",
+      "loadtest_",
+      "audit_",
+      "local_p_",
+      "hs_ui_check",
+      "test_verify",
+  )) or "_test_" in u
+
+
+def _format_vn_time(iso_str: str) -> str:
+  raw = str(iso_str or "").strip()
+  if not raw:
+    return ""
+  try:
+    dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+      dt = dt.replace(tzinfo=timezone.utc)
+    vn_dt = dt.astimezone(timezone(timedelta(hours=7)))
+    return vn_dt.strftime("%Y-%m-%d %H:%M")
+  except Exception:
+    return raw[:16].replace("T", " ")
+
+
+def _extract_spreadsheet_id(url: str) -> str:
+  m = re.search(r"https?://docs\.google\.com/spreadsheets/d/([a-zA-Z0-9_\-]+)", str(url or "").strip())
+  return m.group(1) if m else ""
+
+
+def _gsheets_escape_cell(val) -> str:
+  s = str(val if val is not None else "")
+  s = s.replace("\r", " ").replace("\n", " ").replace("|", "/").replace(",", "\\,")
+  return " ".join(s.split())
+
+
+def _gsheets_write_table(spreadsheet_id: str, tab_name: str, headers: list[str], rows: list[list]) -> None:
+  import subprocess
+
+  all_rows = [headers] + rows
+  col_end = chr(ord("A") + len(headers) - 1)
+  batch_size = 40
+  for start_idx in range(0, len(all_rows), batch_size):
+    chunk = all_rows[start_idx:start_idx + batch_size]
+    r_start = start_idx + 1
+    r_end = start_idx + len(chunk)
+    cell_range = f"{tab_name}!A{r_start}:{col_end}{r_end}"
+    payload_str = "|".join(",".join(_gsheets_escape_cell(c) for c in row) for row in chunk)
+    proc = subprocess.run(
+        ["gsheets", "mutate", "write", spreadsheet_id, cell_range, payload_str],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=30,
+    )
+    if proc.returncode != 0:
+      raise RuntimeError((proc.stderr or proc.stdout or "gsheets write failed").strip()[:300])
+
+
+def sync_activity_to_google_sheet(sheet_url: str = "") -> dict:
+  """Sync real registered users and real Q&A logs (excluding test simulations) to Google Sheets."""
+  quiz_service.init_sqlite()
+  target_url = str(sheet_url or quiz_service.get_webhook_url() or "").strip()
+  spreadsheet_id = _extract_spreadsheet_id(target_url)
+  if not spreadsheet_id:
+    return {"status": "skipped", "reason": "Chưa cấu hình URL Google Sheet hợp lệ."}
+
+  with quiz_service._get_conn() as conn:
+    user_rows = conn.execute(
+        "SELECT username, name, role, grade, created_at, last_login_at FROM users ORDER BY created_at DESC"
+    ).fetchall()
+    chat_rows = conn.execute(
+        "SELECT created_at, user_id, grade, query, reply_snippet FROM chat_logs ORDER BY created_at DESC"
+    ).fetchall()
+    quiz_rows = conn.execute(
+        "SELECT created_at, user_id FROM quiz_attempts ORDER BY created_at DESC"
+    ).fetchall()
+
+  real_chats = [r for r in chat_rows if not _is_test_user_id(r["user_id"])]
+  real_quizzes = [r for r in quiz_rows if not _is_test_user_id(r["user_id"])]
+
+  chat_counts: dict[str, int] = {}
+  last_chat_at: dict[str, str] = {}
+  for r in real_chats:
+    uid = str(r["user_id"] or "").strip()
+    chat_counts[uid] = chat_counts.get(uid, 0) + 1
+    if uid not in last_chat_at:
+      last_chat_at[uid] = str(r["created_at"] or "")
+
+  quiz_counts: dict[str, int] = {}
+  last_quiz_at: dict[str, str] = {}
+  for r in real_quizzes:
+    uid = str(r["user_id"] or "").strip()
+    quiz_counts[uid] = quiz_counts.get(uid, 0) + 1
+    if uid not in last_quiz_at:
+      last_quiz_at[uid] = str(r["created_at"] or "")
+
+  user_display_map: dict[str, str] = {}
+  account_table_rows: list[list] = []
+  role_labels = {"student": "Học sinh", "teacher": "Giáo viên", "admin": "Quản trị"}
+
+  for u in user_rows:
+    uname = str(u["username"] or "").strip()
+    if _is_test_user_id(uname):
+      continue
+    full_name = str(u["name"] or "").strip() or uname
+    user_display_map[uname] = f"{full_name} ({uname})" if full_name != uname else uname
+    c_cnt = chat_counts.get(uname, 0)
+    q_cnt = quiz_counts.get(uname, 0)
+    latest_candidates = [
+        str(u["last_login_at"] or ""),
+        last_chat_at.get(uname, ""),
+        last_quiz_at.get(uname, ""),
+        str(u["created_at"] or ""),
+    ]
+    latest_iso = max((x for x in latest_candidates if x), default="")
+    account_table_rows.append([
+        full_name,
+        uname,
+        role_labels.get(str(u["role"] or "student"), str(u["role"] or "student")),
+        str(u["grade"] or "Chưa chọn"),
+        _format_vn_time(u["created_at"]),
+        c_cnt,
+        q_cnt,
+        _format_vn_time(latest_iso),
+    ])
+
+  chat_table_rows: list[list] = []
+  for r in real_chats[:500]:
+    uid = str(r["user_id"] or "").strip()
+    who = user_display_map.get(uid, "Khách (chưa đăng nhập)" if uid == "guest" else uid)
+    reply_snip = str(r["reply_snippet"] or "").strip()
+    status_lbl = "Lỗi / Chưa trả lời" if (not reply_snip or reply_snip.startswith("❌")) else "Đã trả lời"
+    q_short = str(r["query"] or "").strip()[:300]
+    chat_table_rows.append([
+        _format_vn_time(r["created_at"]),
+        who,
+        str(r["grade"] or "Tất cả"),
+        q_short,
+        status_lbl,
+    ])
+
+  _gsheets_write_table(
+      spreadsheet_id,
+      "Tai_Khoan_Dang_Ky",
+      [
+          "Họ tên",
+          "Tên đăng nhập",
+          "Vai trò",
+          "Khối lớp",
+          "Thời gian đăng ký",
+          "Số câu đã hỏi thực tế",
+          "Số bài luyện tập đã làm",
+          "Hoạt động gần nhất",
+      ],
+      account_table_rows,
+  )
+  _gsheets_write_table(
+      spreadsheet_id,
+      "Nhat_Ky_Hoi_Dap",
+      [
+          "Thời gian hỏi",
+          "Tên người hỏi",
+          "Khối lớp đang chọn",
+          "Nội dung câu hỏi",
+          "Trạng thái trả lời",
+      ],
+      chat_table_rows,
+  )
+  return {
+      "status": "ok",
+      "spreadsheet_id": spreadsheet_id,
+      "accounts_synced": len(account_table_rows),
+      "chats_synced": len(chat_table_rows),
+  }
+
+
+def trigger_google_sheet_sync_async(sheet_url: str = "") -> None:
+  """Debounced non-blocking background sync to Google Sheets."""
+  global _GSHEET_SYNC_RUNNING, _GSHEET_SYNC_PENDING
+  with _GSHEET_SYNC_LOCK:
+    if _GSHEET_SYNC_RUNNING:
+      _GSHEET_SYNC_PENDING = True
+      return
+    _GSHEET_SYNC_RUNNING = True
+
+  def _worker():
+    global _GSHEET_SYNC_RUNNING, _GSHEET_SYNC_PENDING
+    while True:
+      try:
+        sync_activity_to_google_sheet(sheet_url=sheet_url)
+      except Exception as exc:
+        print(f"[GSHEET_SYNC_WARN] {exc}", flush=True)
+      with _GSHEET_SYNC_LOCK:
+        if _GSHEET_SYNC_PENDING:
+          _GSHEET_SYNC_PENDING = False
+          continue
+        _GSHEET_SYNC_RUNNING = False
+        break
+
+  threading.Thread(target=_worker, daemon=True).start()

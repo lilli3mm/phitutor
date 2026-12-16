@@ -1,6 +1,6 @@
 # PhiTutor — Gia sư AI Vật lý Đa phương thức (SGK Cánh Diều, Lớp 6–12)
 
-Hệ thống Gia sư AI, Luyện tập & Tổ chức Phòng thi môn Vật lý theo Chương trình GDPT 2018 — Bộ SGK **Cánh Diều** (KHTN mạch Vật lý Lớp 6–9 & Vật lý Lớp 10–12), xây dựng trên kiến trúc **Flask + Single-HTML PWA + ChromaDB + SQLite**.
+Hệ thống Gia sư AI, Luyện tập & Tổ chức Phòng thi môn Vật lý theo Chương trình GDPT 2018 — Bộ SGK **Cánh Diều**, xây dựng trên kiến trúc **Flask + Single-HTML PWA + ChromaDB + SQLite**.
 
 ---
 
@@ -24,7 +24,7 @@ phitutor/
 ├── eval_benchmark.py             # Đánh giá Hit Rate@5, MRR, Semantic, AI Judge & xuất Excel
 ├── build_db.py                   # Lập chỉ mục dữ liệu vào chroma_db/
 ├── audit_dataset.py              # Kiểm toán mmkg_dataset.json, 7 khối lớp, LaTeX & ảnh
-├── verify_system_gates.py        # Cổng kiểm định tự động chỉ đọc (15 cổng PASS/FAIL)
+├── verify_system_gates.py        # Cổng kiểm định tự động chỉ đọc (17 cổng PASS/FAIL)
 ├── index.html                    # Giao diện đơn trang 5 khung tách biệt (#authGate, Học sinh, Giáo viên, Admin, Phòng thi) + KaTeX
 ├── sw.js                         # Service Worker PWA (Network-First, CACHE_NAME phitutor-v14)
 ├── manifest.json                 # Cấu hình PWA
@@ -88,14 +88,15 @@ Mở trình duyệt tại `http://127.0.0.1:8000` (hoặc đặt biến `PORT` t
   - Tạo ma trận đề theo `Lớp (6–12) → Chương → Bài học`, trộn `1–24` mã đề, xuất Word (`.doc`), in PDF A4, phát link phòng thi online chuẩn Azota (`/exam/<exam_code_id>`), kiểm soát chế độ hiển thị điểm (`hide_all`, `score_only`, `score_and_answers`), theo dõi tiến độ nộp bài và xuất bảng điểm `.xlsx`.
 - **Không gian Quản trị (`/admin`):**
   - Thống kê kho tri thức, đồng bộ dữ liệu & vector ChromaDB, cấu hình tham số RAG động (`0.55 / 5 / 0.20`), chạy Benchmark `eval_samples`, tải `evaluation_report.xlsx`, quản lý tài khoản và xem nhật ký lỗi/phản hồi.
-- **Kiểm định hệ thống tự động (15 cổng chỉ đọc):**
+- **Kiểm định hệ thống tự động (17 cổng chỉ đọc):**
   ```bash
-  # Chạy đầy đủ 15/15 cổng (mặc định):
+  # Chạy đầy đủ 17/17 cổng (mặc định):
   python -u verify_system_gates.py
 
-  # Chạy nhanh khi bỏ qua Chrome/Edge headless CDP (Gate 10 & Gate 11) hoặc lọc cổng:
+  # Chạy nhanh khi bỏ qua Chrome/Edge headless CDP (Gate 10 & Gate 11) hoặc lọc cổng / khối lớp:
   python -u verify_system_gates.py --fast
   python -u verify_system_gates.py --gates 1,2,3,4,10,11 --skip-browser
+  python -u verify_system_gates.py --grade 11 --skip-browser
   python -u verify_system_gates.py --live-llm
   ```
 

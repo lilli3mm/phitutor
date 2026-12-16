@@ -1,96 +1,76 @@
-# GEMINI.md — Bộ Định Tuyến Điều Phối Trung Tâm & Quy Ước Dự Án PhiTutor
+# GEMINI.md — Bộ não Điều phối Trung tâm & Nội quy PhiTutor
 
-Tài liệu này kế thừa toàn bộ **Global Engineering Rules**, đóng vai trò **Orchestrator trung tâm** và thiết lập các ràng buộc đặc thù cho hệ thống **PhiTutor — Gia sư Vật lý AI (Lớp 6–12, SGK Cánh Diều)**.
-
----
-
-## 1. Bản đồ Kiến trúc & Điểm neo Cốt lõi
-
-- **Ngăn xếp kỹ thuật:**
-  - *Backend & SQLite:* Flask (`app.py`), sinh/chấm luyện tập (`quiz_service.py`), phòng thi & trộn đề (`teacher_service.py`), đồng bộ dữ liệu Admin (`admin_data_service.py`), CSDL `storage/phitutor.sqlite3`.
-  - *AI & RAG Core:* Pipeline 5 cổng (`rag_engine.py`), lập chỉ mục (`build_db.py`), đánh giá định lượng (`eval_benchmark.py`), kho vector `chroma_db/` (`vat_ly_canh_dieu_gemini` / `vat_ly_canh_dieu`), bảng bù trang `storage/pdf_page_offsets.json`.
-  - *Frontend & PWA:* Single-HTML (`index.html`), Service Worker (`sw.js`, `manifest.json`), tài nguyên `static/`, bộ khởi chạy (`PhiTutor_App.bat`, `start_app.bat`).
-  - *Dữ liệu & Kiểm định:* `mmkg_dataset.json`, `images/`, `textbooks/`, `audit_dataset.py`, `verify_system_gates.py`.
-- **Phạm vi chương trình:** Đủ **7 khối lớp `6–12`** theo bộ SGK **Cánh Diều** (KHTN mạch Vật lý lớp 6–9; Vật lý lớp 10–12). Tuyệt đối cô lập theo khối lớp và từ chối thuần Hóa học / Sinh học.
-- **Nguồn System Instruction duy nhất:** [prompts/tutor_system.md](file:///c:/Users/maita/OneDrive/File/DuAn_VatLy_RAG/phitutor/prompts/tutor_system.md) — runtime chỉ nạp **Phần A**; **Phần B** đặc tả quy chuẩn điều phối.
-- **Tham số RAG mặc định thống nhất:** `OUT_OF_SCOPE_THRESHOLD = 0.55` (`0.30–0.85`), `RAG_TOP_K = 5` (`2–8`), `RAG_TEMPERATURE = 0.20` (`0.0–0.5`).
-- **Tài nguyên bất khả xâm phạm (Cửa một chiều — Cấm sửa/xóa khi chưa có lệnh duyệt):**
-  - Cơ sở dữ liệu SQLite tại `storage/` (`.sqlite3` chứa tài khoản, lịch sử chat, bài thi, điểm số).
-  - 7 tệp PDF SGK gốc trong `textbooks/`.
-  - Kho vector `chroma_db/` đang chạy ổn định (không tự ý lập chỉ mục ghi đè).
-  - Kho ảnh `images/` (không xóa hoặc đổi tên hàng loạt ảnh crop đang được `mmkg_dataset.json` hay `_find_crop_images()` tham chiếu).
+Tài liệu này kế thừa **Global Engineering Rules**, đóng vai trò **Orchestrator trung tâm** cho hệ thống **PhiTutor — Gia sư Vật lý AI (Lớp 6–12, SGK Cánh Diều)**.
 
 ---
 
-## 2. Bảng Định tuyến Điều phối (Tác vụ → Workflow → Agent → Skill)
+## 1. Kiến trúc, Dữ liệu & Ảnh
+- **Ngăn xếp:** Flask (`app.py`), Luyện tập & SQLite (`quiz_service.py`), Phòng thi (`teacher_service.py`), Đồng bộ Admin (`admin_data_service.py`), Lõi RAG 5 cổng (`rag_engine.py`), PWA (`index.html`, `sw.js`, `manifest.json`), Kiểm định (`verify_system_gates.py`).
+- **Phạm vi chương trình:** Đủ **7 khối lớp `6–12`** theo SGK **Cánh Diều** (KHTN mạch Vật lý 6–9; Vật lý 10–12) + chế độ mở rộng `uni`. Cô lập theo khối lớp, chặn tuyệt đối thuần Hóa học / Sinh học.
+- **System Instruction & Tham số RAG:** Runtime chỉ nạp **Phần A** của [prompts/tutor_system.md](file:///c:/Users/maita/OneDrive/File/DuAn_VatLy_RAG/phitutor/prompts/tutor_system.md). Mặc định: `OUT_OF_SCOPE_THRESHOLD = 0.55`, `RAG_TOP_K = 5`, `RAG_TEMPERATURE = 0.20`.
+- **Sơ đồ dữ liệu & ảnh:**
+  - `textbooks/`: 7 tệp PDF SGK gốc (bất khả xâm phạm).
+  - `images/`: Kho ảnh SGK, lọc sạch theo chuẩn `STT*_anh.png` và `_crop_` (không xóa/đổi tên hàng loạt).
+  - `mmkg_dataset.json`, `chroma_db/`, `storage/phitutor.sqlite3`: Bất khả xâm phạm; mọi câu hỏi mới chỉ đi qua Google Sheet/Excel nguồn rồi đồng bộ qua `import_excel_to_dataset.py` hoặc `admin_data_service.sync_dataset()`.
+- **Quy chuẩn 3 giao diện (`thcs` / `thpt` / `uni`):**
+  - Thống nhất mục **Thành tích học tập** giữa các khối; giữ **logo sạch** (không gắn nút `×` đè lên logo, và **không để vòng nền trắng/kem chói sau logo khi bật chế độ tối** — dùng khung tối thanh lịch với ánh viền xanh dương nhẹ).
+  - Bỏ các nhãn/chức năng thừa **Đảo vai / Đồng hành**; không lặp nút `Tra cứu nhanh` trong khu vực Luyện tập; thống nhất tên gọi `Luyện tập & Sửa lỗi` (THCS) và `Luyện tập & Ôn tập` (THPT / Sinh viên).
+  - **Sắc xanh PhiTutor & phân hóa 3 độ tuổi (cả nền sáng & nền tối):**
+    - `thcs` (Lớp 6–9): Tươi sáng, thân thiện (`#0284C7` nền sáng / `#38BDF8` nền tối), bo góc mềm mại, lời chào gần gũi, dùng **`Chủ đề`** / **`Tất cả bài trong chủ đề`**, nhãn **`Kho kiến thức (6–9)`**.
+    - `thpt` (Lớp 10–12): Trưởng thành, sắc nét (`#1D4ED8` nền sáng / `#60A5FA` nền tối — tuyệt đối không dùng màu xám xịt nhợt nhạt), văn phong chững chạc, dùng **`Chương`** / **`Tất cả bài trong chương`**, nhãn **`Kho kiến thức (10–12)`**.
+    - `uni` (Sinh viên 6–12): Hiện đại, tinh gọn (`#3730A3` nền sáng / `#818CF8` nền tối), văn phong học thuật, nhãn **`Kho kiến thức (6–12)`**.
+  - **Bảng đơn vị/hằng số & Chống nộp bài trống:** Bảng `Đổi đơn vị hay nhầm` & `Hằng số Vật lý chuẩn` lọc đúng theo lớp đang chọn; khung công thức tự xuống dòng gọn gàng không tràn ngang; **không bao giờ** cho nộp bài hoặc báo *"Xuất sắc"* khi học sinh chưa trả lời câu nào (`0` câu đã làm).
 
-- Mọi yêu cầu kỹ thuật phải tuân thủ **5 Quy tắc Bất di bất dịch** tại `.agent/workflows/strict_engineering_cycle.md`, cơ chế **Proactive Ripple-Effect Sync** (Mục 7) và định tuyến theo bảng sau:
+---
 
-| Nhóm tác vụ | Workflow thực thi (`.agent/workflows/`) | Agent chủ quản (`.agent/agents/`) | Skill bắt buộc (`.agent/skills/`) |
+## 2. 4 Luật Chống Lặp & An Toàn (BẮT BUỘC)
+
+1. **Auto-Backup:** Luôn copy tệp gốc vào `storage/backups/` kèm timestamp trước khi ghi đè bất kỳ tệp mã nguồn hoặc cấu hình nào.
+2. **Đọc theo Mỏ neo (Anchor-First):** Cấm đọc cả tệp lớn (`index.html`, `rag_engine.py`, `quiz_service.py`, `app.py`). Chỉ nạp `GEMINI.md` + tra cứu tọa độ trong [CODE_MAP.md](file:///c:/Users/maita/OneDrive/File/DuAn_VatLy_RAG/phitutor/CODE_MAP.md), dùng `grep_search` tìm đúng dòng hiện tại và đọc trọn phạm vi hàm/khối mục tiêu rồi mới sửa. **KHÔNG** tự động mở đọc lại `ARCHITECTURE.md`, `FEATURE_MAP.md` hay `LIVE_PROGRESS.md` trừ khi người dùng yêu cầu.
+3. **Phân tầng Gate (CẤM chạy 17 gates bừa bãi):**
+   - Tuyệt đối **KHÔNG** chạy `python -u verify_system_gates.py` (17 gates) sau các lượt sửa giao diện, CSS/JS, sửa 1–2 hàm nhỏ, chỉnh prompt hay cập nhật tài liệu.
+   - **Mặc định bắt buộc:** Mọi lượt sửa thông thường chỉ chạy `python -u verify_system_gates.py --quick` (~1,1 giây).
+   - **Chỉ được chạy đủ 17 gates** ở đúng 3 trường hợp: (a) sau khi tách `index.html` thành nhiều tệp, (b) sau khi thay đổi lớn lõi RAG/SQLite, hoặc (c) khi người dùng viết rõ trong prompt *"chạy đủ 17 gates"*.
+4. **Quy chuẩn Báo cáo (Không tự xuất PDF):**
+   - Báo cáo **$\le 15$ dòng**: in thẳng lên khung chat, **không tạo tệp mới**.
+   - Báo cáo **$> 15$ dòng**: lưu vào `storage/reports/<ten>_YYYYMMDD_HHMM.md` và chỉ tóm tắt tối đa 8–10 dòng trên chat kèm đường dẫn tệp. Tuyệt đối **không** tự chạy script chuyển `.md` sang `.pdf` trừ khi người dùng yêu cầu xuất PDF.
+
+---
+
+## 3. Bảng Định tuyến Điều phối (Tác vụ → Workflow → Agent → Skill)
+
+| Nhóm tác vụ | Workflow (`.agent/workflows/`) | Agent (`.agent/agents/`) | Skill (`.agent/skills/`) |
 | :--- | :--- | :--- | :--- |
-| Sửa dữ liệu, PDF offset, ảnh, ChromaDB | `wf-01-data-sync.md` | `02_staff_ai_rag_engineer.md` (phối hợp `04`, `05`) | `skill-data-rag.md`, `skill-qa-barem.md` |
-| Chạy Benchmark & xuất báo cáo Excel | `wf-02-eval-benchmark.md` | `02_staff_ai_rag_engineer.md` (phối hợp `05`) | `skill-eval-metrics.md` |
-| Sửa UI, RBAC, đồng bộ cache PWA | `wf-03-feature-ui.md` | `03_senior_frontend_engineer.md` + `01_principal_backend_architect.md` | `skill-frontend-edtech.md`, `skill-pwa-sync-engineering.md`, `skill-backend-architecture.md` |
-| Sửa pipeline RAG 5 cổng / `rag_engine.py` / `prompts/tutor_system.md` | `wf-04-rag-guardrails-audit.md` | `02_staff_ai_rag_engineer.md` (phối hợp `04`) | `skill-rag-guardrails.md`, `skill-data-rag.md` |
-| Sửa đề thi Giáo viên / phòng thi Azota | `wf-05-teacher-exam-pipeline.md` | `01_principal_backend_architect.md` + `03_senior_frontend_engineer.md` (phối hợp `04`) | `skill-backend-architecture.md`, `skill-frontend-edtech.md` |
-| Kiểm định tự động & nghiệm thu bàn giao | `wf-06-automated-security-and-e2e-gate.md` + `strict_engineering_cycle.md` | `05_data_qa_gatekeeper.md` | `skill-qa-barem.md` |
+| Sửa dữ liệu, PDF offset, ảnh, ChromaDB | `wf-01-data-sync.md` | `02_staff_ai_rag_engineer.md` | `skill-data-rag.md`, `skill-qa-barem.md` |
+| Chạy Benchmark & xuất Excel | `wf-02-eval-benchmark.md` | `02_staff_ai_rag_engineer.md` | `skill-eval-metrics.md` |
+| Sửa UI, RBAC, đồng bộ cache PWA | `wf-03-feature-ui.md` | `03_senior_frontend_engineer.md` + `01` | `skill-frontend-edtech.md`, `skill-pwa-sync-engineering.md` |
+| Sửa pipeline RAG / `prompts/tutor_system.md` | `wf-04-rag-guardrails-audit.md` | `02_staff_ai_rag_engineer.md` + `04` | `skill-rag-guardrails.md`, `skill-data-rag.md` |
+| Sửa đề thi Giáo viên / phòng thi | `wf-05-teacher-exam-pipeline.md` | `01_principal_backend_architect.md` + `03` | `skill-backend-architecture.md`, `skill-frontend-edtech.md` |
+| Kiểm định & nghiệm thu bàn giao | `wf-06-automated-security-and-e2e-gate.md` | `05_data_qa_gatekeeper.md` | `skill-qa-barem.md` |
+| Cập nhật bản đồ tọa độ `CODE_MAP.md` | `sync-map.md` | `05_data_qa_gatekeeper.md` | `skill-backend-architecture.md` |
 
 ---
 
-## 3. Quy tắc Phối hợp Đa tầng
+## 4. Điều phối Đa phiên & Đồng bộ Liên hoàn
 
-Khi một yêu cầu chạm nhiều tầng hệ thống, bắt buộc triển khai cuốn chiếu theo đúng thứ tự:
-1. **Dữ liệu / Schema / Chuẩn sư phạm** (`05_data_qa_gatekeeper.md` / `04_physics_curriculum_professor.md`)
-2. **Backend / RAG Pipeline** (`01_principal_backend_architect.md` / `02_staff_ai_rag_engineer.md`)
-3. **Frontend / PWA** (`03_senior_frontend_engineer.md`, nhớ tăng `CACHE_NAME` trong `sw.js`)
-4. **Kiểm định & Nghiệm thu** (`05_data_qa_gatekeeper.md` qua `.agent/workflows/wf-06-automated-security-and-e2e-gate.md` + `.agent/skills/skill-qa-barem.md`).
+- **`LIVE_PROGRESS.md`:** Luôn giữ nguyên các khối `## Phiên: ...` đang `[Đang làm]` của phiên khác; chỉ thêm/cập nhật khối của mình. Không tranh chấp cổng `8000` hay ghi đè đồng thời vào dữ liệu gốc.
+- **Proactive Ripple-Effect Sync:** Khi đổi tham số, tên tệp, số cổng hoặc kiến trúc, chủ động rà và đồng bộ các tệp tài liệu liên quan, rồi ghi mục **Rà soát ảnh hưởng chéo** ở cuối báo cáo.
+- **Sổ cái câu hỏi lỗi L6–12:** Mọi câu hỏi lỗi phát hiện khi kiểm tra đều nối tiếp vào [tong_hop_cau_hoi_chatbot_L6_12.json](file:///c:/Users/maita/OneDrive/File/DuAn_VatLy_RAG/phitutor/storage/reports/tong_hop_cau_hoi_chatbot_L6_12.json) và chạy `python -u master_question_report.py`.
 
 ---
 
-## 4. Bằng chứng Hoàn thành Bắt buộc
-
-- Mọi lượt sửa mã nguồn ứng dụng đều phải chạy kiểm định tự động:
-  ```bash
-  python -u verify_system_gates.py
-  ```
-  và đạt đủ **15/15 cổng (`ALL 15 GATES PASSED`)** (dùng thêm `--live-llm` khi cần đối chiếu trực tiếp phản hồi Gemini thật).
-- Xác nhận thực tế luồng người dùng trực tiếp trên trình duyệt (cổng `8000`, Chrome DevTools), đối chiếu với [FEATURE_MAP.md](file:///c:/Users/maita/OneDrive/File/DuAn_VatLy_RAG/phitutor/FEATURE_MAP.md) và `.agent/skills/skill-qa-barem.md`.
+## QUY CHUẨN NGÔN NGỮ BÁO CÁO TRÊN KHUNG CHAT (BẮT BUỘC)
+Khi trả lời hoặc báo cáo kết quả trực tiếp trên khung chat cho người dùng, BẮT BUỘC dùng **tiếng Việt đời thường, dễ hiểu**:
+1. **Cấm dùng thuật ngữ lập trình trên khung chat:** Không chèn tên hàm, tên biến, tên lớp (như `_make_genai_client`, `retrieve_context`, `is_test_simulation`) hay từ viết tắt kỹ thuật (`E2E`, `LLM`, `cold-start`, `gap`, `cache`, `token`, `payload`, `fallback`). Hãy diễn đạt bằng ngôn ngữ bình thường (ví dụ: "khâu tìm sách giáo khoa", "giữ sẵn kết nối", "lần chạy đầu tiên", "phần thời gian chênh lệch").
+2. **Đơn vị dễ đọc:** Luôn đổi thời gian sang **giây** làm tròn 1 chữ số thập phân (ví dụ `3,3 giây` thay vì `3307.3 ms`).
+3. **Trình bày gọn 3 ý:** (1) Đã làm xong việc gì, (2) Kết quả thực tế người dùng thấy được, (3) Điểm cần lưu ý (nếu có).
+4. **Tách riêng chi tiết kỹ thuật:** Nếu cần ghi lại tên hàm, dải dòng code, tên tệp sao lưu để phục vụ lập trình sau này, chỉ ghi vào mục **"Phụ lục kỹ thuật"** ở cuối tệp báo cáo trong `storage/reports/` hoặc trong `CODE_MAP.md`, không đưa lên khung chat (trừ khi người dùng hỏi thẳng tên tệp/dòng code).
 
 ---
 
-## 5. Thói quen Vận hành & Chất lượng Sư phạm
-
-1. **Hỏi trước khi làm với yêu cầu mở (Plan-First):**
-   - Nếu yêu cầu của người dùng ngắn hoặc mang tính định hướng (chưa chốt chi tiết kỹ thuật), **không viết code ngay**. Hãy hỏi tối đa 3 câu làm rõ các điểm còn mơ hồ và trình bày kế hoạch ngắn gọn (3–5 bước) để người dùng duyệt trước.
-2. **Chống "Context Rot" & Bàn giao gọn cuối phiên:**
-   - Giữ mỗi phiên làm việc tập trung đúng 1 mục tiêu duy nhất.
-   - Cuối mỗi phiên sau khi đã đạt bằng chứng `PASS`, tự động in một khung **Tóm tắt bàn giao (5–7 dòng)** gồm: *Việc đã xong, trạng thái các cổng kiểm định (`verify_system_gates.py`), và 1 việc tiếp theo cần làm* để người dùng dán sang phiên mới.
-3. **Ưu tiên Dữ liệu sạch & Gu sư phạm (Data & Taste First):**
-   - Mọi chỉnh sửa đều phải ưu tiên tính chuẩn xác của dữ liệu SGK Cánh Diều (đúng lớp, đúng trang, đúng hình gốc, không trộn Hóa/Sinh) và phong cách gợi mở sư phạm trước khi tối ưu giao diện phụ.
-   - Khi chỉnh giọng điệu chatbot, ưu tiên đối chiếu theo các ví dụ mẫu trong tệp [TONE_EXAMPLES.md](file:///c:/Users/maita/OneDrive/File/DuAn_VatLy_RAG/phitutor/TONE_EXAMPLES.md) thay vì tự suy diễn.
-
----
-
-## 6. Điều phối Đa phiên Song song (Tránh xung đột `LIVE_PROGRESS.md` & Tệp chung)
-
-1. **Chia nhiều khối trong một tệp `LIVE_PROGRESS.md` (không tạo thêm tệp tiến độ rời):**
-   - Trước khi chỉnh sửa, luôn đọc `LIVE_PROGRESS.md` và **giữ nguyên** mọi khối `## Phiên: ...` đang còn `[Đang làm]` của các conversation khác.
-   - Chỉ thêm mới hoặc cập nhật riêng khối `## Phiên: <Tên ngắn / Phạm vi>` của mình (gồm 3 mục: *Mục tiêu hiện tại*, *Danh sách công việc*, *Nhật ký mới nhất*). Chỉ dọn các khối đã xong `[x]` của phiên cũ khi cần giữ tệp gọn.
-2. **Khóa vùng sở hữu tệp theo Agent (`01`–`05`):**
-   - Khi mở nhiều conversation cùng lúc trên cùng thư mục dự án, mỗi phiên chỉ nhận **1 miền sở hữu tệp riêng** theo [.agent/TEAM_CHARTER.md](file:///c:/Users/maita/OneDrive/File/DuAn_VatLy_RAG/phitutor/.agent/TEAM_CHARTER.md) và 5 tệp `.agent/agents/01..05*.md`, tuyệt đối không sửa đè tệp thuộc miền của phiên khác đang chạy.
-   - Nếu cần nhiều luồng sửa song song trên cùng nhóm tệp cốt lõi (`index.html`, `app.py`, `rag_engine.py`, `mmkg_dataset.json`, `verify_system_gates.py`), dùng `/teamwork` (hoặc tách nhánh/worktree) thay vì chạy đè trên cùng thư mục.
-3. **Không tranh chấp cổng `8000` & kho dữ liệu dùng chung:**
-   - Tại một thời điểm chỉ 1 phiên được quyền ghi `mmkg_dataset.json`, `storage/phitutor.sqlite3`, `chroma_db/` hoặc khởi động lại Flask cổng `8000`.
-   - Phiên không sửa backend Python cần kiểm tra `/api/health` trước; nếu cổng `8000` đang chạy ổn định thì dùng chung, không tự ý tắt hoặc khởi động đè server của phiên khác.
-
----
-
-## 7. Chủ động Rà quét & Đồng bộ Liên hoàn (Proactive Ripple-Effect Sync)
-
-Không kết thúc lượt khi các tệp liên quan vẫn đang lệch pha. Mỗi khi thay đổi cấu trúc, tham số, tên tệp/đường dẫn, số cổng kiểm định, vai trò Agent, Skill, Workflow hoặc tài liệu kiến trúc:
-
-1. **Tự động dò chuỗi ảnh hưởng (Ripple Scan):** Trước khi bàn giao, rà soát các tệp có liên quan trực tiếp (tham số cấu hình ↔ Skills; quyền sở hữu tệp ↔ `.agent/agents/*` & `GEMINI.md`; số cổng/tên workflow ↔ `wf-06`, `strict_engineering_cycle.md`, `GEMINI.md`; trạng thái phiên/cấu trúc ↔ `LIVE_PROGRESS.md`, `ARCHITECTURE.md`, `README.md`, `FEATURE_MAP.md`).
-2. **Chủ động đồng bộ trong phạm vi cho phép:** Nếu phát hiện tệp điều phối/tài liệu nằm trong phạm vi được phép chỉnh sửa đang lệch hoặc lặp mâu thuẫn, tự cập nhật đồng bộ ngay trong cùng lượt thay vì chờ nhắc lại. Nếu chạm vùng khóa cứng (code chạy hoặc dữ liệu gốc khi prompt cấm sửa), liệt kê rõ điểm lệch và đề xuất bước xử lý tiếp theo.
-3. **Báo cáo Tác động Chéo bắt buộc ở cuối lượt:** Mọi báo cáo kết quả đều phải có mục **Rà soát ảnh hưởng chéo** ghi rõ:
-   - Các tệp khác đã được tự động rà/đồng bộ cùng.
-   - Các điểm lệch pha/rủi ro còn tồn đọng (nếu có) và lý do chưa sửa.
+## QUY CHUẨN TỰ ĐỘNG ĐỒNG BỘ SAU MỌI THAY ĐỔI (BẮT BUỘC)
+Trước khi kết thúc bất kỳ lượt chỉnh sửa nào và gửi báo cáo cho người dùng, BẮT BUỘC tự kiểm tra và hoàn tất đủ 4 mục đồng bộ sau (không để thay đổi một chỗ mà bỏ sót chỗ liên quan):
+1. **Đồng bộ Bản đồ (`CODE_MAP.md`):** Nếu thêm/xóa hàm, route, hoặc làm dịch chuyển đáng kể dải dòng ở tệp đã lập chỉ mục, bắt buộc cập nhật lại ngay tọa độ tương ứng trong `CODE_MAP.md`.
+2. **Đồng bộ Nội quy & Quy trình (`GEMINI.md`, `.agent/*`):** Nếu người dùng thay đổi quy tắc làm việc hoặc cách báo cáo, bắt buộc rà soát và cập nhật đồng loạt cả `GEMINI.md` lẫn các tệp quy trình liên quan trong `.agent/` để không còn luật cũ đá luật mới.
+3. **Đồng bộ Liên kết chéo (Backend ↔ Prompt ↔ Frontend ↔ PWA):** Khi sửa tên trường dữ liệu, nhãn hiển thị, đường dẫn tài nguyên hoặc danh sách tệp tách rời, bắt buộc kiểm tra các đầu nối liên quan (`app.py`, `prompts/`, `sw.js`, `verify_system_gates.py`) xem có cần khớp theo hay không; nếu nằm ngoài phạm vi lượt sửa hiện tại thì phải cảnh báo rõ trong báo cáo.
+4. **Dọn sạch & Kiểm chứng nhanh:** Xóa toàn bộ script chạy thử tạm, xác nhận dữ liệu gốc không đổi và chạy `python -u verify_system_gates.py --quick` trước khi chốt lượt.

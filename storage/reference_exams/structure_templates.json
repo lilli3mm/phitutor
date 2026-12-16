@@ -1,0 +1,777 @@
+{
+  "generated_at": "2026-12-16T02:16:09.710201+00:00",
+  "review_status": "pending_review",
+  "published_to_students": false,
+  "structures": [
+    {
+      "structure_id": "STRUCT-THCS-L6-CD",
+      "education_level": "THCS",
+      "grade": "6",
+      "subject": "Khoa học tự nhiên (mạch Vật lý)",
+      "curriculum_standard": "GDPT 2018 — Đối chiếu SGK Cánh Diều (cấu hình 3 dạng câu hỏi & ma trận 3 mức độ của dự án)",
+      "official_moet_sample_source": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]",
+      "source_path": "mmkg_dataset.json; textbooks/SGK KHTN 6 CD.pdf; teacher_service.py; quiz_service.py; .agent/agents/04_physics_curriculum_professor.md",
+      "year_version": "[CHƯA GHI NĂM TRONG TÀI LIỆU] (đồng bộ kho dự án 2026-12-16)",
+      "format_summary": {
+        "trac_nghiem": 36,
+        "dung_sai": 54,
+        "tra_loi_ngan": 36,
+        "tu_luan": 0,
+        "ly_thuyet_nodes": 41,
+        "non_physics_excluded_nodes": 16,
+        "total_quiz_questions": 126,
+        "total_all_nodes": 183
+      },
+      "difficulty_summary": {
+        "nhan_biet": 56,
+        "thong_hieu": 39,
+        "van_dung": 31
+      },
+      "matrix_rule": {
+        "default_ratio_pct": {
+          "nhan_biet": 40,
+          "thong_hieu": 40,
+          "van_dung": 20
+        },
+        "presets_pct": {
+          "co_ban": [
+            60,
+            30,
+            10
+          ],
+          "chuan": [
+            40,
+            40,
+            20
+          ],
+          "kha_gioi": [
+            20,
+            40,
+            40
+          ]
+        },
+        "question_count_range": [
+          1,
+          40
+        ],
+        "duration_minutes_range": [
+          5,
+          180
+        ],
+        "scoring_rules": {
+          "trac_nghiem": "1.0 điểm/câu (4 lựa chọn A/B/C/D)",
+          "dung_sai": "4 ý a/b/c/d — đúng 1 ý: 0.1; 2 ý: 0.25; 3 ý: 0.5; 4 ý: 1.0 điểm",
+          "tra_loi_ngan": "1.0 điểm/câu (khớp đáp số + dung sai/đơn vị)",
+          "tu_luan": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]"
+        }
+      },
+      "chapter_breakdown": [
+        {
+          "chapter": "Biển báo",
+          "total_quiz_questions": 1,
+          "trac_nghiem": 1,
+          "dung_sai": 0,
+          "tra_loi_ngan": 0
+        },
+        {
+          "chapter": "Chương 10: Năng lượng",
+          "total_quiz_questions": 25,
+          "trac_nghiem": 0,
+          "dung_sai": 17,
+          "tra_loi_ngan": 8
+        },
+        {
+          "chapter": "Chương 11: Chuyển động nhìn thấy của Mặt Trời, Mặt Trăng; hệ Mặt Trời và Ngân Hà",
+          "total_quiz_questions": 14,
+          "trac_nghiem": 0,
+          "dung_sai": 8,
+          "tra_loi_ngan": 6
+        },
+        {
+          "chapter": "Chương 1: Mở đầu",
+          "total_quiz_questions": 2,
+          "trac_nghiem": 0,
+          "dung_sai": 2,
+          "tra_loi_ngan": 0
+        },
+        {
+          "chapter": "Chương 2: Các phép đo",
+          "total_quiz_questions": 26,
+          "trac_nghiem": 0,
+          "dung_sai": 13,
+          "tra_loi_ngan": 13
+        },
+        {
+          "chapter": "Chương 9: Lực",
+          "total_quiz_questions": 23,
+          "trac_nghiem": 0,
+          "dung_sai": 14,
+          "tra_loi_ngan": 9
+        },
+        {
+          "chapter": "Dụng cụ đo",
+          "total_quiz_questions": 3,
+          "trac_nghiem": 3,
+          "dung_sai": 0,
+          "tra_loi_ngan": 0
+        },
+        {
+          "chapter": "Hành tinh",
+          "total_quiz_questions": 6,
+          "trac_nghiem": 6,
+          "dung_sai": 0,
+          "tra_loi_ngan": 0
+        },
+        {
+          "chapter": "Lực",
+          "total_quiz_questions": 5,
+          "trac_nghiem": 5,
+          "dung_sai": 0,
+          "tra_loi_ngan": 0
+        },
+        {
+          "chapter": "Năng lượng",
+          "total_quiz_questions": 13,
+          "trac_nghiem": 13,
+          "dung_sai": 0,
+          "tra_loi_ngan": 0
+        },
+        {
+          "chapter": "Phép đo",
+          "total_quiz_questions": 3,
+          "trac_nghiem": 3,
+          "dung_sai": 0,
+          "tra_loi_ngan": 0
+        },
+        {
+          "chapter": "Sự biến đổi của chất",
+          "total_quiz_questions": 4,
+          "trac_nghiem": 4,
+          "dung_sai": 0,
+          "tra_loi_ngan": 0
+        },
+        {
+          "chapter": "Vật liệu",
+          "total_quiz_questions": 1,
+          "trac_nghiem": 1,
+          "dung_sai": 0,
+          "tra_loi_ngan": 0
+        }
+      ],
+      "review_status": "pending_review",
+      "published_to_students": false,
+      "notes": "Kho câu hỏi thật sẵn có trong dự án: 126 câu Vật lý; tài liệu đề mẫu/ma trận gốc của Bộ GDĐT cho Lớp 6: [CHƯA CÓ NGUỒN TRONG DỰ ÁN]."
+    },
+    {
+      "structure_id": "STRUCT-THCS-L7-CD",
+      "education_level": "THCS",
+      "grade": "7",
+      "subject": "Khoa học tự nhiên (mạch Vật lý)",
+      "curriculum_standard": "GDPT 2018 — Đối chiếu SGK Cánh Diều (cấu hình 3 dạng câu hỏi & ma trận 3 mức độ của dự án)",
+      "official_moet_sample_source": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]",
+      "source_path": "mmkg_dataset.json; textbooks/SGK KHTN 7 CD.pdf; teacher_service.py; quiz_service.py; .agent/agents/04_physics_curriculum_professor.md",
+      "year_version": "[CHƯA GHI NĂM TRONG TÀI LIỆU] (đồng bộ kho dự án 2026-12-16)",
+      "format_summary": {
+        "trac_nghiem": 157,
+        "dung_sai": 80,
+        "tra_loi_ngan": 80,
+        "tu_luan": 0,
+        "ly_thuyet_nodes": 34,
+        "non_physics_excluded_nodes": 0,
+        "total_quiz_questions": 317,
+        "total_all_nodes": 351
+      },
+      "difficulty_summary": {
+        "nhan_biet": 199,
+        "thong_hieu": 52,
+        "van_dung": 66
+      },
+      "matrix_rule": {
+        "default_ratio_pct": {
+          "nhan_biet": 40,
+          "thong_hieu": 40,
+          "van_dung": 20
+        },
+        "presets_pct": {
+          "co_ban": [
+            60,
+            30,
+            10
+          ],
+          "chuan": [
+            40,
+            40,
+            20
+          ],
+          "kha_gioi": [
+            20,
+            40,
+            40
+          ]
+        },
+        "question_count_range": [
+          1,
+          40
+        ],
+        "duration_minutes_range": [
+          5,
+          180
+        ],
+        "scoring_rules": {
+          "trac_nghiem": "1.0 điểm/câu (4 lựa chọn A/B/C/D)",
+          "dung_sai": "4 ý a/b/c/d — đúng 1 ý: 0.1; 2 ý: 0.25; 3 ý: 0.5; 4 ý: 1.0 điểm",
+          "tra_loi_ngan": "1.0 điểm/câu (khớp đáp số + dung sai/đơn vị)",
+          "tu_luan": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]"
+        }
+      },
+      "chapter_breakdown": [
+        {
+          "chapter": "Chương 4: Tốc độ",
+          "total_quiz_questions": 31,
+          "trac_nghiem": 13,
+          "dung_sai": 10,
+          "tra_loi_ngan": 8
+        },
+        {
+          "chapter": "Chương 5: Âm thanh",
+          "total_quiz_questions": 65,
+          "trac_nghiem": 27,
+          "dung_sai": 20,
+          "tra_loi_ngan": 18
+        },
+        {
+          "chapter": "Chương 6: Ánh sáng",
+          "total_quiz_questions": 157,
+          "trac_nghiem": 73,
+          "dung_sai": 50,
+          "tra_loi_ngan": 34
+        },
+        {
+          "chapter": "Chương 7: Tính chất từ của chất",
+          "total_quiz_questions": 62,
+          "trac_nghiem": 43,
+          "dung_sai": 0,
+          "tra_loi_ngan": 19
+        },
+        {
+          "chapter": "Mở đầu: Dụng cụ đo",
+          "total_quiz_questions": 2,
+          "trac_nghiem": 1,
+          "dung_sai": 0,
+          "tra_loi_ngan": 1
+        }
+      ],
+      "review_status": "pending_review",
+      "published_to_students": false,
+      "notes": "Kho câu hỏi thật sẵn có trong dự án: 317 câu Vật lý; tài liệu đề mẫu/ma trận gốc của Bộ GDĐT cho Lớp 7: [CHƯA CÓ NGUỒN TRONG DỰ ÁN]."
+    },
+    {
+      "structure_id": "STRUCT-THCS-L8-CD",
+      "education_level": "THCS",
+      "grade": "8",
+      "subject": "Khoa học tự nhiên (mạch Vật lý)",
+      "curriculum_standard": "GDPT 2018 — Đối chiếu SGK Cánh Diều (cấu hình 3 dạng câu hỏi & ma trận 3 mức độ của dự án)",
+      "official_moet_sample_source": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]",
+      "source_path": "mmkg_dataset.json; textbooks/SGK KHTN 8 CD.pdf; teacher_service.py; quiz_service.py; .agent/agents/04_physics_curriculum_professor.md",
+      "year_version": "[CHƯA GHI NĂM TRONG TÀI LIỆU] (đồng bộ kho dự án 2026-12-16)",
+      "format_summary": {
+        "trac_nghiem": 357,
+        "dung_sai": 106,
+        "tra_loi_ngan": 79,
+        "tu_luan": 0,
+        "ly_thuyet_nodes": 48,
+        "non_physics_excluded_nodes": 0,
+        "total_quiz_questions": 542,
+        "total_all_nodes": 590
+      },
+      "difficulty_summary": {
+        "nhan_biet": 310,
+        "thong_hieu": 152,
+        "van_dung": 80
+      },
+      "matrix_rule": {
+        "default_ratio_pct": {
+          "nhan_biet": 40,
+          "thong_hieu": 40,
+          "van_dung": 20
+        },
+        "presets_pct": {
+          "co_ban": [
+            60,
+            30,
+            10
+          ],
+          "chuan": [
+            40,
+            40,
+            20
+          ],
+          "kha_gioi": [
+            20,
+            40,
+            40
+          ]
+        },
+        "question_count_range": [
+          1,
+          40
+        ],
+        "duration_minutes_range": [
+          5,
+          180
+        ],
+        "scoring_rules": {
+          "trac_nghiem": "1.0 điểm/câu (4 lựa chọn A/B/C/D)",
+          "dung_sai": "4 ý a/b/c/d — đúng 1 ý: 0.1; 2 ý: 0.25; 3 ý: 0.5; 4 ý: 1.0 điểm",
+          "tra_loi_ngan": "1.0 điểm/câu (khớp đáp số + dung sai/đơn vị)",
+          "tu_luan": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]"
+        }
+      },
+      "chapter_breakdown": [
+        {
+          "chapter": "Chương 3: Khối lượng riêng và áp suất",
+          "total_quiz_questions": 207,
+          "trac_nghiem": 103,
+          "dung_sai": 64,
+          "tra_loi_ngan": 40
+        },
+        {
+          "chapter": "Chương 4: Tác dụng làm quay của lực",
+          "total_quiz_questions": 84,
+          "trac_nghiem": 64,
+          "dung_sai": 10,
+          "tra_loi_ngan": 10
+        },
+        {
+          "chapter": "Chương 5: Điện",
+          "total_quiz_questions": 142,
+          "trac_nghiem": 106,
+          "dung_sai": 22,
+          "tra_loi_ngan": 14
+        },
+        {
+          "chapter": "Chương 6: Nhiệt",
+          "total_quiz_questions": 109,
+          "trac_nghiem": 84,
+          "dung_sai": 10,
+          "tra_loi_ngan": 15
+        }
+      ],
+      "review_status": "pending_review",
+      "published_to_students": false,
+      "notes": "Kho câu hỏi thật sẵn có trong dự án: 542 câu Vật lý; tài liệu đề mẫu/ma trận gốc của Bộ GDĐT cho Lớp 8: [CHƯA CÓ NGUỒN TRONG DỰ ÁN]."
+    },
+    {
+      "structure_id": "STRUCT-THCS-L9-CD",
+      "education_level": "THCS",
+      "grade": "9",
+      "subject": "Khoa học tự nhiên (mạch Vật lý)",
+      "curriculum_standard": "GDPT 2018 — Đối chiếu SGK Cánh Diều (cấu hình 3 dạng câu hỏi & ma trận 3 mức độ của dự án)",
+      "official_moet_sample_source": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]",
+      "source_path": "mmkg_dataset.json; textbooks/SGK KHTN 9 CD.pdf; teacher_service.py; quiz_service.py; .agent/agents/04_physics_curriculum_professor.md",
+      "year_version": "[CHƯA GHI NĂM TRONG TÀI LIỆU] (đồng bộ kho dự án 2026-12-16)",
+      "format_summary": {
+        "trac_nghiem": 242,
+        "dung_sai": 106,
+        "tra_loi_ngan": 72,
+        "tu_luan": 0,
+        "ly_thuyet_nodes": 48,
+        "non_physics_excluded_nodes": 0,
+        "total_quiz_questions": 420,
+        "total_all_nodes": 468
+      },
+      "difficulty_summary": {
+        "nhan_biet": 254,
+        "thong_hieu": 95,
+        "van_dung": 71
+      },
+      "matrix_rule": {
+        "default_ratio_pct": {
+          "nhan_biet": 40,
+          "thong_hieu": 40,
+          "van_dung": 20
+        },
+        "presets_pct": {
+          "co_ban": [
+            60,
+            30,
+            10
+          ],
+          "chuan": [
+            40,
+            40,
+            20
+          ],
+          "kha_gioi": [
+            20,
+            40,
+            40
+          ]
+        },
+        "question_count_range": [
+          1,
+          40
+        ],
+        "duration_minutes_range": [
+          5,
+          180
+        ],
+        "scoring_rules": {
+          "trac_nghiem": "1.0 điểm/câu (4 lựa chọn A/B/C/D)",
+          "dung_sai": "4 ý a/b/c/d — đúng 1 ý: 0.1; 2 ý: 0.25; 3 ý: 0.5; 4 ý: 1.0 điểm",
+          "tra_loi_ngan": "1.0 điểm/câu (khớp đáp số + dung sai/đơn vị)",
+          "tu_luan": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]"
+        }
+      },
+      "chapter_breakdown": [
+        {
+          "chapter": "Chương 1: Năng lượng cơ học",
+          "total_quiz_questions": 81,
+          "trac_nghiem": 37,
+          "dung_sai": 25,
+          "tra_loi_ngan": 19
+        },
+        {
+          "chapter": "Chương 2: Ánh sáng",
+          "total_quiz_questions": 190,
+          "trac_nghiem": 110,
+          "dung_sai": 55,
+          "tra_loi_ngan": 25
+        },
+        {
+          "chapter": "Chương 3: Điện",
+          "total_quiz_questions": 89,
+          "trac_nghiem": 60,
+          "dung_sai": 12,
+          "tra_loi_ngan": 17
+        },
+        {
+          "chapter": "Chương 4: Điện từ",
+          "total_quiz_questions": 46,
+          "trac_nghiem": 29,
+          "dung_sai": 10,
+          "tra_loi_ngan": 7
+        },
+        {
+          "chapter": "Chương 5: Năng lượng với cuộc sống",
+          "total_quiz_questions": 14,
+          "trac_nghiem": 6,
+          "dung_sai": 4,
+          "tra_loi_ngan": 4
+        }
+      ],
+      "review_status": "pending_review",
+      "published_to_students": false,
+      "notes": "Kho câu hỏi thật sẵn có trong dự án: 420 câu Vật lý; tài liệu đề mẫu/ma trận gốc của Bộ GDĐT cho Lớp 9: [CHƯA CÓ NGUỒN TRONG DỰ ÁN]."
+    },
+    {
+      "structure_id": "STRUCT-THPT-L10-CD",
+      "education_level": "THPT",
+      "grade": "10",
+      "subject": "Vật lí",
+      "curriculum_standard": "GDPT 2018 — Đối chiếu SGK Cánh Diều (cấu hình 3 dạng câu hỏi & ma trận 3 mức độ của dự án)",
+      "official_moet_sample_source": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]",
+      "source_path": "mmkg_dataset.json; textbooks/SGK VL 10 CD.pdf; teacher_service.py; quiz_service.py; .agent/agents/04_physics_curriculum_professor.md",
+      "year_version": "[CHƯA GHI NĂM TRONG TÀI LIỆU] (đồng bộ kho dự án 2026-12-16)",
+      "format_summary": {
+        "trac_nghiem": 199,
+        "dung_sai": 101,
+        "tra_loi_ngan": 89,
+        "tu_luan": 0,
+        "ly_thuyet_nodes": 59,
+        "non_physics_excluded_nodes": 0,
+        "total_quiz_questions": 389,
+        "total_all_nodes": 448
+      },
+      "difficulty_summary": {
+        "nhan_biet": 120,
+        "thong_hieu": 79,
+        "van_dung": 190
+      },
+      "matrix_rule": {
+        "default_ratio_pct": {
+          "nhan_biet": 40,
+          "thong_hieu": 40,
+          "van_dung": 20
+        },
+        "presets_pct": {
+          "co_ban": [
+            60,
+            30,
+            10
+          ],
+          "chuan": [
+            40,
+            40,
+            20
+          ],
+          "kha_gioi": [
+            20,
+            40,
+            40
+          ]
+        },
+        "question_count_range": [
+          1,
+          40
+        ],
+        "duration_minutes_range": [
+          5,
+          180
+        ],
+        "scoring_rules": {
+          "trac_nghiem": "1.0 điểm/câu (4 lựa chọn A/B/C/D)",
+          "dung_sai": "4 ý a/b/c/d — đúng 1 ý: 0.1; 2 ý: 0.25; 3 ý: 0.5; 4 ý: 1.0 điểm",
+          "tra_loi_ngan": "1.0 điểm/câu (khớp đáp số + dung sai/đơn vị)",
+          "tu_luan": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]"
+        }
+      },
+      "chapter_breakdown": [
+        {
+          "chapter": "Chương 1: Mô tả chuyển động",
+          "total_quiz_questions": 109,
+          "trac_nghiem": 39,
+          "dung_sai": 39,
+          "tra_loi_ngan": 31
+        },
+        {
+          "chapter": "Chương 2: Lực và chuyển động",
+          "total_quiz_questions": 153,
+          "trac_nghiem": 81,
+          "dung_sai": 41,
+          "tra_loi_ngan": 31
+        },
+        {
+          "chapter": "Chương 3: Năng lượng",
+          "total_quiz_questions": 46,
+          "trac_nghiem": 30,
+          "dung_sai": 6,
+          "tra_loi_ngan": 10
+        },
+        {
+          "chapter": "Chương 4: Động lượng",
+          "total_quiz_questions": 25,
+          "trac_nghiem": 14,
+          "dung_sai": 5,
+          "tra_loi_ngan": 6
+        },
+        {
+          "chapter": "Chương 5: Chuyển động tròn và biến dạng",
+          "total_quiz_questions": 42,
+          "trac_nghiem": 29,
+          "dung_sai": 6,
+          "tra_loi_ngan": 7
+        },
+        {
+          "chapter": "Mở đầu",
+          "total_quiz_questions": 14,
+          "trac_nghiem": 6,
+          "dung_sai": 4,
+          "tra_loi_ngan": 4
+        }
+      ],
+      "review_status": "pending_review",
+      "published_to_students": false,
+      "notes": "Kho câu hỏi thật sẵn có trong dự án: 389 câu Vật lý; tài liệu đề mẫu/ma trận gốc của Bộ GDĐT cho Lớp 10: [CHƯA CÓ NGUỒN TRONG DỰ ÁN]."
+    },
+    {
+      "structure_id": "STRUCT-THPT-L11-CD",
+      "education_level": "THPT",
+      "grade": "11",
+      "subject": "Vật lí",
+      "curriculum_standard": "GDPT 2018 — Đối chiếu SGK Cánh Diều (cấu hình 3 dạng câu hỏi & ma trận 3 mức độ của dự án)",
+      "official_moet_sample_source": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]",
+      "source_path": "mmkg_dataset.json; textbooks/SGK VL 11 CD.pdf; teacher_service.py; quiz_service.py; .agent/agents/04_physics_curriculum_professor.md",
+      "year_version": "[CHƯA GHI NĂM TRONG TÀI LIỆU] (đồng bộ kho dự án 2026-12-16)",
+      "format_summary": {
+        "trac_nghiem": 182,
+        "dung_sai": 78,
+        "tra_loi_ngan": 78,
+        "tu_luan": 0,
+        "ly_thuyet_nodes": 48,
+        "non_physics_excluded_nodes": 0,
+        "total_quiz_questions": 338,
+        "total_all_nodes": 386
+      },
+      "difficulty_summary": {
+        "nhan_biet": 153,
+        "thong_hieu": 51,
+        "van_dung": 134
+      },
+      "matrix_rule": {
+        "default_ratio_pct": {
+          "nhan_biet": 40,
+          "thong_hieu": 40,
+          "van_dung": 20
+        },
+        "presets_pct": {
+          "co_ban": [
+            60,
+            30,
+            10
+          ],
+          "chuan": [
+            40,
+            40,
+            20
+          ],
+          "kha_gioi": [
+            20,
+            40,
+            40
+          ]
+        },
+        "question_count_range": [
+          1,
+          40
+        ],
+        "duration_minutes_range": [
+          5,
+          180
+        ],
+        "scoring_rules": {
+          "trac_nghiem": "1.0 điểm/câu (4 lựa chọn A/B/C/D)",
+          "dung_sai": "4 ý a/b/c/d — đúng 1 ý: 0.1; 2 ý: 0.25; 3 ý: 0.5; 4 ý: 1.0 điểm",
+          "tra_loi_ngan": "1.0 điểm/câu (khớp đáp số + dung sai/đơn vị)",
+          "tu_luan": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]"
+        }
+      },
+      "chapter_breakdown": [
+        {
+          "chapter": "Dao động",
+          "total_quiz_questions": 98,
+          "trac_nghiem": 40,
+          "dung_sai": 38,
+          "tra_loi_ngan": 20
+        },
+        {
+          "chapter": "Dòng điện, mạch điện",
+          "total_quiz_questions": 47,
+          "trac_nghiem": 35,
+          "dung_sai": 0,
+          "tra_loi_ngan": 12
+        },
+        {
+          "chapter": "Sóng",
+          "total_quiz_questions": 114,
+          "trac_nghiem": 51,
+          "dung_sai": 40,
+          "tra_loi_ngan": 23
+        },
+        {
+          "chapter": "Điện trường",
+          "total_quiz_questions": 79,
+          "trac_nghiem": 56,
+          "dung_sai": 0,
+          "tra_loi_ngan": 23
+        }
+      ],
+      "review_status": "pending_review",
+      "published_to_students": false,
+      "notes": "Kho câu hỏi thật sẵn có trong dự án: 338 câu Vật lý; tài liệu đề mẫu/ma trận gốc của Bộ GDĐT cho Lớp 11: [CHƯA CÓ NGUỒN TRONG DỰ ÁN]."
+    },
+    {
+      "structure_id": "STRUCT-THPT-L12-CD",
+      "education_level": "THPT",
+      "grade": "12",
+      "subject": "Vật lí",
+      "curriculum_standard": "GDPT 2018 — Đối chiếu SGK Cánh Diều (cấu hình 3 dạng câu hỏi & ma trận 3 mức độ của dự án)",
+      "official_moet_sample_source": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]",
+      "source_path": "mmkg_dataset.json; textbooks/SGK VL 12 CD.pdf; teacher_service.py; quiz_service.py; .agent/agents/04_physics_curriculum_professor.md",
+      "year_version": "[CHƯA GHI NĂM TRONG TÀI LIỆU] (đồng bộ kho dự án 2026-12-16)",
+      "format_summary": {
+        "trac_nghiem": 134,
+        "dung_sai": 80,
+        "tra_loi_ngan": 52,
+        "tu_luan": 0,
+        "ly_thuyet_nodes": 51,
+        "non_physics_excluded_nodes": 0,
+        "total_quiz_questions": 266,
+        "total_all_nodes": 317
+      },
+      "difficulty_summary": {
+        "nhan_biet": 144,
+        "thong_hieu": 76,
+        "van_dung": 46
+      },
+      "matrix_rule": {
+        "default_ratio_pct": {
+          "nhan_biet": 40,
+          "thong_hieu": 40,
+          "van_dung": 20
+        },
+        "presets_pct": {
+          "co_ban": [
+            60,
+            30,
+            10
+          ],
+          "chuan": [
+            40,
+            40,
+            20
+          ],
+          "kha_gioi": [
+            20,
+            40,
+            40
+          ]
+        },
+        "question_count_range": [
+          1,
+          40
+        ],
+        "duration_minutes_range": [
+          5,
+          180
+        ],
+        "scoring_rules": {
+          "trac_nghiem": "1.0 điểm/câu (4 lựa chọn A/B/C/D)",
+          "dung_sai": "4 ý a/b/c/d — đúng 1 ý: 0.1; 2 ý: 0.25; 3 ý: 0.5; 4 ý: 1.0 điểm",
+          "tra_loi_ngan": "1.0 điểm/câu (khớp đáp số + dung sai/đơn vị)",
+          "tu_luan": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]"
+        }
+      },
+      "chapter_breakdown": [
+        {
+          "chapter": "Khí lí tưởng",
+          "total_quiz_questions": 17,
+          "trac_nghiem": 17,
+          "dung_sai": 0,
+          "tra_loi_ngan": 0
+        },
+        {
+          "chapter": "Từ trường",
+          "total_quiz_questions": 65,
+          "trac_nghiem": 65,
+          "dung_sai": 0,
+          "tra_loi_ngan": 0
+        },
+        {
+          "chapter": "Vật lí",
+          "total_quiz_questions": 102,
+          "trac_nghiem": 0,
+          "dung_sai": 62,
+          "tra_loi_ngan": 40
+        },
+        {
+          "chapter": "Vật lí hạt nhân",
+          "total_quiz_questions": 31,
+          "trac_nghiem": 31,
+          "dung_sai": 0,
+          "tra_loi_ngan": 0
+        },
+        {
+          "chapter": "Vật lí nhiệt",
+          "total_quiz_questions": 51,
+          "trac_nghiem": 21,
+          "dung_sai": 18,
+          "tra_loi_ngan": 12
+        }
+      ],
+      "review_status": "pending_review",
+      "published_to_students": false,
+      "notes": "Kho câu hỏi thật sẵn có trong dự án: 266 câu Vật lý; tài liệu đề mẫu/ma trận gốc của Bộ GDĐT cho Lớp 12: [CHƯA CÓ NGUỒN TRONG DỰ ÁN]."
+    }
+  ]
+}

@@ -44,17 +44,55 @@ SUPABASE_KEY = (
 )
 
 _QUESTION_CACHE: list[dict] | None = None
+_QUESTION_CACHE_MTIME: float = 0.0
 _PROMPT_SAMPLES_CACHE: dict | None = None
+_PROMPT_SAMPLES_MTIME: float = 0.0
 _INITIALIZED_DB_PATHS: set[str] = set()
 _DB_INIT_LOCK = threading.Lock()
+
+
+_VISUAL_STRONG_RE = re.compile(
+    r"(?:"
+    r"\bhinh\s*(?:ve|tren|duoi|ben|sau|minh\s+hoa|anh|\d+(?:\.\d+)?)\b|"
+    r"\b(?:tren|trong|nhu|xem|theo)\s+hinh\b|"
+    r"\b(?:tam|buc|tren|trong)\s+anh\b|\banh\s+chup\b|"
+    r"\bdo\s+thi\b|\bso\s+do\b|\bbieu\s+do\b|\bbang\s+\d+(?:\.\d+)?\b|\bbang\s+so\s+lieu\b|"
+    r"\bmach\s+dien\s+(?:hinh|tren|duoi|ben|sau|nhu)\b|"
+    r"\bbien\s+bao\b|\b(?:ki|ky)\s+hieu\s+(?:canh\s+bao|tren|trong|sau|hinh)\b|"
+    r"\bmui\s+ten\b|\bnhu\s+ve\b|\bben\s+duoi\b|"
+    r"\bquan\s+sat\s+(?:hinh|anh|do\s+thi|so\s+do|bieu\s+do|bang|mo\s+hinh|dung\s+cu|thiet\s+bi|thi\s+nghiem|mach\s+dien|nam\s+cham|bien\s+bao|ba\s+mo\s+hinh|chiec|con|qua|cac|buc|tam|lo\s+xo)\b|"
+    r"\bday\s+la\s+(?:cac\s+)?(?:dung\s+cu|thiet\s+bi|ki\s+hieu|ky\s+hieu|bien\s+bao)\b|"
+    r"\b(?:trong|tren)\s+thi\s+nghiem\s+(?:tren|sau|duoi|ben|hinh)\b|"
+    r"\b(?:nhu|o)\s+hinh\s*(?:tren|duoi|ben|\d+)?\b|"
+    r"\bdo\s+vat\s+sau\b|\bhinh\s+ben\b|\banh\s+tren\b|\banh\s+duoi\b"
+    r")",
+    re.IGNORECASE,
+)
+
+_ANSWER_LEAK_IMG_RE = re.compile(
+    r"(?:"
+    r"\bkhung\s+(?:ghi\s+nho|tom\s+tat|em\s+co\s+biet|kien\s+thuc)\b|"
+    r"\bmuc\s+(?:\d+\s+trong\s+khung\s+)?em\s+co\s+biet\b|"
+    r"\bgach\s+dau\s+dong\b.{0,35}\bkhung\b|"
+    r"\b(?:cong\s+thuc|dinh\s+nghia|noi\s+dung)\b.{0,30}\b(?:tren|trong)\s+anh\b|"
+    r"\b(?:trong|dua\s+vao|theo)\s+(?:chuoi\s+bien\s+doi\s+)?cong\s+thuc\b[^?\n]{0,60}="
+    r")",
+    re.IGNORECASE,
+)
+
+_KEEP_VISUAL_DESPITE_FORMULA_RE = re.compile(
+    r"\b(?:do\s+thi|so\s+do|bieu\s+do|mach\s+dien|hinh\s+\d+(?:\.\d+)?|bang\s+\d+(?:\.\d+)?|bien\s+bao|thi\s+nghiem|anh\s+chup|mo\s+hinh)\b",
+    re.IGNORECASE,
+)
 
 
 def _select_primary_quiz_image(
     images: list[dict] | None,
     question_text: str = "",
     options: dict | list | str | None = None,
+    allow_answer_box: bool = False,
 ) -> list[dict]:
-  """Keep at most 1 main textbook image only when the question or options reference visual elements."""
+  """Keep at most 1 matching textbook image only when genuinely required by visual content and not leaking textbook answers."""
   imgs = [im for im in (images or []) if isinstance(im, dict) and str(im.get("src", "")).strip()]
   if not imgs:
     return []
@@ -64,14 +102,11 @@ def _select_primary_quiz_image(
     opts_text = " ".join(str(v) for v in options if v)
   else:
     opts_text = str(options or "")
+  q_only_norm = _norm_text(question_text)
   q_norm = _norm_text(f"{question_text} {opts_text}")
-  visual_cues = (
-      "hinh", "anh", "so do", "do thi", "bang", "thi nghiem", "quan sat",
-      "dua vao", "mo hinh", "dung cu", "thiet bi", "mach dien", "ben duoi",
-      "tren hinh", "trong hinh", "vi tri", "chieu", "ki hieu", "mui ten",
-      "bieu tuong", "bien bao", "hinh ve", "nhu ve",
-  )
-  if not any(cue in q_norm for cue in visual_cues):
+  if not _VISUAL_STRONG_RE.search(q_norm):
+    return []
+  if not allow_answer_box and _ANSWER_LEAK_IMG_RE.search(q_only_norm) and not _KEEP_VISUAL_DESPITE_FORMULA_RE.search(q_only_norm):
     return []
   # Strictly prefer main figure (*_anh.*) over cropped detail fragments (*_crop_*)
   for im in imgs:
@@ -81,7 +116,210 @@ def _select_primary_quiz_image(
   for im in imgs:
     if "_crop_" not in str(im.get("src", "")).lower():
       return [im]
-  return [imgs[0]]
+  return []
+
+
+def _classify_short_answer_style(correct_answer: str, question_text: str = "") -> str:
+  """Separate numeric short-answer ('numeric'), symbolic formula ('formula'), and descriptive short-essay ('text')."""
+  ans = str(correct_answer or "").strip()
+  if not ans:
+    return "text"
+  # Collapse thousand spaces & decimal comma for numeric detection
+  ans_clean = re.sub(r"(?<=\d)\s+(?=\d{3}(?!\d))", "", ans)
+  ans_clean = re.sub(r"(?<=\d),(?=\d)", ".", ans_clean)
+  # Pure numeric answer (optional prefix 'xấp xỉ'/'khoảng', scientific notation, SI unit, %)
+  num_pat = re.compile(
+      r"^(?:(?:xấp\s*xỉ|xap\s*xi|khoảng|khoang|~|≈)\s*)?"
+      r"[+-]?\d+(?:\.\d+)?"
+      r"(?:\s*(?:[×x*·.]\s*10(?:\s*\^|\s*mũ\s*|\s*mu\s*)?[+-]?\d+|e[+-]?\d+))?"
+      r"(?:\s*(?:%|°\s*C|°\s*F|°|độ\s*C|do\s*C|[a-zA-ZµμΩ²³⁴\^\/\.\-·0-9]{1,14}))?$",
+      re.IGNORECASE,
+  )
+  if len(ans_clean) <= 28 and num_pat.match(ans_clean):
+    return "numeric"
+  # Pure algebraic / physics formula (e.g. 'p = d.h', 'ω = 2π / T', 's = θ.r', 'F = m.a')
+  if "=" in ans and len(ans) <= 36 and len(ans.split()) <= 7:
+    # Ensure it is not a long Vietnamese sentence containing '='
+    if not re.search(r"\b(?:tăng|giảm|bằng|gấp|lần|khi|nếu|được|của|là|nên|tỉ\s+lệ)\b", ans, re.IGNORECASE):
+      return "formula"
+  return "text"
+
+
+_OFFICIAL_PAGE_LESSON_RANGES: dict[str, list[tuple[int, int, str, str]]] = {
+    "6": [
+        (6, 19, "Chương 1: Mở đầu", "Bài 2: Một số dụng cụ đo và quy định an toàn trong phòng học thực hành"),
+        (20, 25, "Chương 2: Các phép đo", "Bài 3: Đo chiều dài, khối lượng và thời gian"),
+        (26, 30, "Chương 2: Các phép đo", "Bài 4: Đo nhiệt độ"),
+        (136, 139, "Chương 9: Lực", "Bài 26: Lực và tác dụng của lực"),
+        (140, 141, "Chương 9: Lực", "Bài 27: Lực tiếp xúc và lực không tiếp xúc"),
+        (142, 147, "Chương 9: Lực", "Bài 28: Lực ma sát"),
+        (148, 152, "Chương 9: Lực", "Bài 29: Lực hấp dẫn"),
+        (153, 157, "Chương 10: Năng lượng", "Bài 30: Các dạng năng lượng"),
+        (158, 161, "Chương 10: Năng lượng", "Bài 31: Sự chuyển hóa năng lượng"),
+        (162, 164, "Chương 10: Năng lượng", "Bài 32: Nhiên liệu và năng lượng tái tạo"),
+        (165, 167, "Chương 11: Chuyển động nhìn thấy của Mặt Trời, Mặt Trăng; hệ Mặt Trời và Ngân Hà", "Bài 33: Hiện tượng mọc và lặn của Mặt Trời"),
+        (168, 169, "Chương 11: Chuyển động nhìn thấy của Mặt Trời, Mặt Trăng; hệ Mặt Trời và Ngân Hà", "Bài 34: Các hình dạng nhìn thấy của Mặt Trăng"),
+        (170, 180, "Chương 11: Chuyển động nhìn thấy của Mặt Trời, Mặt Trăng; hệ Mặt Trời và Ngân Hà", "Bài 35: Hệ Mặt Trời và Ngân Hà"),
+    ],
+    "12": [
+        (5, 12, "Chương 1: Vật lí nhiệt", "Bài 1: Sự chuyển thể của các chất"),
+        (13, 18, "Chương 1: Vật lí nhiệt", "Bài 2: Định luật 1 của nhiệt động lực học"),
+        (19, 20, "Chương 1: Vật lí nhiệt", "Bài 3: Thang nhiệt độ"),
+        (21, 30, "Chương 1: Vật lí nhiệt", "Bài 4: Nhiệt dung riêng, nhiệt nóng chảy riêng, nhiệt hóa hơi riêng"),
+        (31, 35, "Chương 2: Khí lí tưởng", "Bài 1: Mô hình động học phân tử chất khí"),
+        (36, 43, "Chương 2: Khí lí tưởng", "Bài 2: Phương trình trạng thái khí lí tưởng"),
+        (44, 51, "Chương 2: Khí lí tưởng", "Bài 3: Áp suất và động năng phân tử chất khí"),
+        (52, 58, "Chương 3: Từ trường", "Bài 1: Từ trường"),
+        (59, 65, "Chương 3: Từ trường", "Bài 2: Lực từ tác dụng lên đoạn dây dẫn mang dòng điện. Cảm ứng từ"),
+        (66, 78, "Chương 3: Từ trường", "Bài 3: Cảm ứng điện từ"),
+        (79, 88, "Chương 3: Từ trường", "Bài 4: Đại cương về dòng điện xoay chiều"),
+        (89, 93, "Chương 4: Vật lí hạt nhân", "Bài 1: Cấu trúc hạt nhân"),
+        (94, 101, "Chương 4: Vật lí hạt nhân", "Bài 2: Năng lượng hạt nhân"),
+        (102, 120, "Chương 4: Vật lí hạt nhân", "Bài 3: Phóng xạ"),
+    ],
+}
+
+_G6_CHAPTER_UNIFY = {
+    "dung cu do": "Chương 1: Mở đầu",
+    "bien bao": "Chương 1: Mở đầu",
+    "chuong 1: mo dau": "Chương 1: Mở đầu",
+    "phep do": "Chương 2: Các phép đo",
+    "luc": "Chương 9: Lực",
+    "nang luong": "Chương 10: Năng lượng",
+    "hanh tinh": "Chương 11: Chuyển động nhìn thấy của Mặt Trời, Mặt Trăng; hệ Mặt Trời và Ngân Hà",
+}
+
+_G12_CHAPTER_UNIFY = {
+    "vat li nhiet": "Chương 1: Vật lí nhiệt",
+    "vat ly nhiet": "Chương 1: Vật lí nhiệt",
+    "khi li tuong": "Chương 2: Khí lí tưởng",
+    "khi ly tuong": "Chương 2: Khí lí tưởng",
+    "tu truong": "Chương 3: Từ trường",
+    "vat li hat nhan": "Chương 4: Vật lí hạt nhân",
+    "vat ly hat nhan": "Chương 4: Vật lí hạt nhân",
+}
+
+_PDF_LESSON_INDEX_CACHE: dict[str, list[tuple[int, str, str]]] = {}
+_PDF_LESSON_INDEX_MTIME: float = 0.0
+
+
+def _get_pdf_lesson_index() -> dict[str, list[tuple[int, str, str]]]:
+  global _PDF_LESSON_INDEX_CACHE, _PDF_LESSON_INDEX_MTIME
+  cur_mtime = os.path.getmtime(DATASET_PATH) if os.path.exists(DATASET_PATH) else 0.0
+  if _PDF_LESSON_INDEX_CACHE and cur_mtime == _PDF_LESSON_INDEX_MTIME:
+    return _PDF_LESSON_INDEX_CACHE
+  idx: dict[str, list[tuple[int, str, str]]] = {}
+  if os.path.exists(DATASET_PATH):
+    try:
+      with open(DATASET_PATH, "r", encoding="utf-8") as f:
+        data = json.load(f)
+      for n in data.get("nodes", []):
+        if not (str(n.get("id", "")).startswith("PDF-") or str(n.get("dang_cau_hoi", "")) == "ly_thuyet"):
+          continue
+        g = str(n.get("grade") or n.get("lop") or "").strip()
+        pg_s = str(n.get("trang") or "").strip()
+        ch = str(n.get("chapter") or n.get("chuong") or "").strip()
+        b = str(n.get("bai") or "").strip()
+        if g and pg_s.isdigit() and b and not re.fullmatch(r"trang\s*\d+", _norm_text(b)):
+          idx.setdefault(g, []).append((int(pg_s), ch, b))
+      for g in idx:
+        idx[g].sort(key=lambda t: t[0])
+    except Exception:
+      idx = {}
+  _PDF_LESSON_INDEX_CACHE = idx
+  _PDF_LESSON_INDEX_MTIME = cur_mtime
+  return _PDF_LESSON_INDEX_CACHE
+
+
+def _resolve_official_chapter_and_lesson(
+    lop_str: str,
+    chapter: str,
+    raw_bai: str,
+    trang_val: str,
+    question_text: str = "",
+) -> tuple[str, str]:
+  """Resolve official chapter & lesson titles across grades 6-12 so UI never displays raw 'Trang XX' lessons."""
+  ch_out = str(chapter or "").strip()
+  bai_out = str(raw_bai or "").strip()
+  # Strip trailing '(Trang XX)' from lesson titles (e.g., Grade 7 'Bài mở đầu: Dụng cụ đo (Trang 8)')
+  if bai_out:
+    bai_out = re.sub(r"\s*\(\s*Trang\s*\d+\s*\)\s*$", "", bai_out, flags=re.IGNORECASE).strip()
+
+  ch_norm = _norm_text(ch_out)
+  if lop_str == "6" and ch_norm in _G6_CHAPTER_UNIFY:
+    ch_out = _G6_CHAPTER_UNIFY[ch_norm]
+  elif lop_str == "12" and ch_norm in _G12_CHAPTER_UNIFY:
+    ch_out = _G12_CHAPTER_UNIFY[ch_norm]
+
+  bai_is_page = (not bai_out) or bool(re.fullmatch(r"trang\s*\d*", _norm_text(bai_out)))
+  ch_is_generic_12 = lop_str == "12" and ("chuyen de vat ly lop 12" in _norm_text(ch_out) or _norm_text(ch_out) in ("vat li", "vat ly"))
+
+  pg_int = int(trang_val) if str(trang_val or "").isdigit() else None
+  if pg_int is not None and lop_str in _OFFICIAL_PAGE_LESSON_RANGES:
+    for p_lo, p_hi, off_ch, off_bai in _OFFICIAL_PAGE_LESSON_RANGES[lop_str]:
+      if p_lo <= pg_int <= p_hi:
+        if ch_is_generic_12 or (lop_str == "6" and _norm_text(ch_out) in _G6_CHAPTER_UNIFY):
+          ch_out = off_ch
+        if bai_is_page:
+          bai_out = off_bai
+        break
+
+  # Keyword fallback for Grade 12 generic items missing numeric page number
+  if ch_is_generic_12 and pg_int is None:
+    q_n = _norm_text(question_text)
+    if any(k in q_n for k in ("phong xa", "phan ra", "dam xuyen", "ban ra", "u-238", "u-235", "alpha", "beta", "gamma")):
+      ch_out, bai_out = "Chương 4: Vật lí hạt nhân", "Bài 3: Phóng xạ"
+    elif any(k in q_n for k in ("hat nhan", "phan hach", "nhiet hach", "do hut khoi", "lien ket", "nucleon")):
+      ch_out, bai_out = "Chương 4: Vật lí hạt nhân", "Bài 2: Năng lượng hạt nhân"
+    elif any(k in q_n for k in ("xoay chieu", "tu thong", "cam ung dien tu", "tu truong", "luc tu")):
+      ch_out, bai_out = "Chương 3: Từ trường", "Bài 3: Cảm ứng điện từ"
+    elif any(k in q_n for k in ("khi li tuong", "boyle", "charles", "dang nhiet", "dang ap", "dang tich")):
+      ch_out, bai_out = "Chương 2: Khí lí tưởng", "Bài 2: Phương trình trạng thái khí lí tưởng"
+    else:
+      ch_out, bai_out = "Chương 1: Vật lí nhiệt", "Bài 1: Sự chuyển thể của các chất"
+
+  # General fallback using PDF theory nodes for any grade 6-12 still lacking a named lesson
+  if (not bai_out or re.fullmatch(r"trang\s*\d*", _norm_text(bai_out))) and pg_int is not None:
+    pdf_rows = _get_pdf_lesson_index().get(lop_str) or []
+    best_match_row = None
+    for row_pg, row_ch, row_bai in pdf_rows:
+      if row_pg <= pg_int:
+        best_match_row = (row_pg, row_ch, row_bai)
+      else:
+        break
+    if best_match_row is None and pdf_rows:
+      best_match_row = min(pdf_rows, key=lambda r: abs(r[0] - pg_int))
+    if best_match_row:
+      if ch_is_generic_12 and best_match_row[1]:
+        ch_out = best_match_row[1]
+      bai_out = best_match_row[2]
+
+  if not bai_out or re.fullmatch(r"trang\s*\d*", _norm_text(bai_out)):
+    bai_out = ch_out or "Nội dung trọng tâm"
+  return ch_out, bai_out
+
+
+def _format_review_topic_label(q: dict) -> str:
+  """Build a clear chapter/topic label for 'Kiến thức cần ôn lại' without raw page-number labels."""
+  lop = str(q.get("lop") or "").strip()
+  ch = str(q.get("chuong") or "").strip()
+  bai = str(q.get("bai") or "").strip()
+  if re.fullmatch(r"trang\s*\d+", _norm_text(bai)):
+    bai = ""
+  bai = re.sub(r"\s*\(\s*Trang\s*\d+\s*\)\s*$", "", bai, flags=re.IGNORECASE).strip()
+  ch = re.sub(r"\s*[—\-–]\s*Trang\s*\d+.*$", "", ch, flags=re.IGNORECASE).strip()
+  parts = []
+  if ch:
+    parts.append(ch)
+  if bai and _norm_text(bai) != _norm_text(ch) and _norm_text(bai) not in ("noi dung tong hop", "noi dung trong tam"):
+    parts.append(bai)
+  if parts:
+    label = " · ".join(parts)
+    if lop and f"lớp {lop}" not in label.lower():
+      return f"Lớp {lop} · {label}"
+    return label
+  subj = "KHTN (Vật lý)" if lop in ("6", "7", "8", "9") else "Vật lý"
+  return f"{subj} Lớp {lop}" if lop else "Kiến thức Vật lý SGK"
 
 
 def _extract_chuong_num(text_norm: str) -> str:
@@ -118,6 +356,8 @@ _NON_PHYSICS_CHAPTER_KW = (
     "bang tuan hoan",
     "nguyen tu khoi",
     "cac the cua chat",
+    "su bien doi cua chat",
+    "vat lieu",
     "vat lieu, nhien lieu",
     "phan ung hoa hoc",
 )
@@ -133,6 +373,47 @@ def _is_physics_topic(chuong: str, phan_mon: str = "") -> bool:
   return not any(kw in ch_n for kw in _NON_PHYSICS_CHAPTER_KW)
 
 
+_PHYSICS_PHONETIC_ALIASES = {
+    "ohm": ("ohm", "om"),
+    "om": ("om", "ohm"),
+    "volt": ("volt", "von"),
+    "von": ("von", "volt"),
+    "ampere": ("ampere", "ampe"),
+    "ampe": ("ampe", "ampere"),
+    "joule": ("joule", "jun"),
+    "jun": ("jun", "joule"),
+    "coulomb": ("coulomb", "cu long"),
+    "watt": ("watt", "oat"),
+    "oat": ("oat", "watt"),
+    "pascal": ("pascal", "pa"),
+    "newton": ("newton", "niu ton"),
+    "lenz": ("lenz", "len"),
+    "faraday": ("faraday", "fa ra day"),
+}
+
+
+def _topic_tokens_match_text(req_topic: str, hay_norm: str) -> bool:
+  req_n = _norm_text(req_topic)
+  if not req_n:
+    return True
+  if req_n in hay_norm:
+    return True
+  req_tokens = [
+      t for t in req_n.split()
+      if len(t) >= 2 and t not in ("chuong", "chu", "de", "phan", "ve", "dinh", "luat", "bai", "tap", "ly", "thuyet")
+  ] or [
+      t for t in req_n.split()
+      if len(t) >= 2 and t not in ("chuong", "chu", "de", "phan", "ve")
+  ]
+  if not req_tokens:
+    return False
+  for t in req_tokens:
+    aliases = _PHYSICS_PHONETIC_ALIASES.get(t, (t,))
+    if not any(re.search(rf"(?<![a-z0-9]){re.escape(a)}(?![a-z0-9])", hay_norm) for a in aliases):
+      return False
+  return True
+
+
 def _matches_chuong_filter(q_chuong: str, q_bai: str, req_chuong: str) -> bool:
   req_n = _norm_text(req_chuong)
   if not req_n or req_n in ("all", "tat ca"):
@@ -144,13 +425,8 @@ def _matches_chuong_filter(q_chuong: str, q_bai: str, req_chuong: str) -> bool:
   if req_num:
     if re.search(rf"\b(?:chuong|chu\s*de)\s*0*{re.escape(req_num)}\b", ch_n):
       return True
-  # Keyword fallback on chuong or bai
-  req_tokens = [t for t in req_n.split() if len(t) >= 2 and t not in ("chuong", "chu", "de", "phan", "ve")]
-  if req_tokens:
-    hay = f"{ch_n} {_norm_text(q_bai)}"
-    if all(t in hay for t in req_tokens):
-      return True
-  return False
+  hay = f"{ch_n} {_norm_text(q_bai)}"
+  return _topic_tokens_match_text(req_chuong, hay)
 
 
 def _matches_bai_filter(q_bai: str, q_source: str, q_chuong: str, req_bai: str) -> bool:
@@ -325,20 +601,21 @@ def init_sqlite(force: bool = False):
           details_json TEXT NOT NULL DEFAULT '[]',
           started_at TEXT DEFAULT '',
           submitted_at TEXT NOT NULL DEFAULT '',
-          attempt_token TEXT DEFAULT ''
+          attempt_token TEXT DEFAULT '',
+          tab_leave_count INTEGER DEFAULT 0
         )
       """)
-      if schema_ver < 2:
-        for col_ddl in (
-            "ALTER TABLE exam_submissions ADD COLUMN student_sbd TEXT DEFAULT ''",
-            "ALTER TABLE exam_submissions ADD COLUMN status TEXT NOT NULL DEFAULT 'submitted'",
-            "ALTER TABLE exam_submissions ADD COLUMN started_at TEXT DEFAULT ''",
-            "ALTER TABLE exam_submissions ADD COLUMN attempt_token TEXT DEFAULT ''",
-        ):
-          try:
-            conn.execute(col_ddl)
-          except sqlite3.OperationalError:
-            pass
+      for col_ddl in (
+          "ALTER TABLE exam_submissions ADD COLUMN student_sbd TEXT DEFAULT ''",
+          "ALTER TABLE exam_submissions ADD COLUMN status TEXT NOT NULL DEFAULT 'submitted'",
+          "ALTER TABLE exam_submissions ADD COLUMN started_at TEXT DEFAULT ''",
+          "ALTER TABLE exam_submissions ADD COLUMN attempt_token TEXT DEFAULT ''",
+          "ALTER TABLE exam_submissions ADD COLUMN tab_leave_count INTEGER DEFAULT 0",
+      ):
+        try:
+          conn.execute(col_ddl)
+        except sqlite3.OperationalError:
+          pass
       conn.execute("""
         CREATE TABLE IF NOT EXISTS chat_logs (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -683,12 +960,14 @@ def _parse_mcq_from_node(node: dict) -> dict | None:
   conditions = str(node.get("conditions", "")).strip()
   raw_bai = str(node.get("bai", "")).strip()
   lop_str = str(node.get("grade", "")).strip()
+  raw_tr_node = str(node.get("trang", "")).strip()
+  m_tr_node = re.search(r"(\d{1,3})", raw_tr_node)
   m_tr = re.search(r"Trang\s*(\d+)", f"{raw_chapter} {conditions}", re.IGNORECASE)
-  trang_val = str(node.get("trang", "")).strip() or (m_tr.group(1) if m_tr else "")
+  trang_val = (m_tr_node.group(1) if m_tr_node else "") or (m_tr.group(1) if m_tr else "")
 
   def _is_generic_ch(val: str) -> bool:
     n = _norm_text(val)
-    if not n or n in ("vat ly", "khoa hoc tu nhien", f"lop {lop_str}"):
+    if not n or n in ("vat ly", "vat li", "khoa hoc tu nhien", f"lop {lop_str}"):
       return True
     return n.startswith("sgk ") and ("trang " in n or "cd" in n or "canh dieu" in n)
 
@@ -712,17 +991,24 @@ def _parse_mcq_from_node(node: dict) -> dict | None:
         else f"Chuyên đề KHTN (Vật lý) Lớp {lop_str}"
     )
 
-  bai = raw_bai
-  if not bai and trang_val:
-    bai = f"Trang {trang_val}"
-  elif not bai:
-    bai = "Nội dung tổng hợp"
+  chapter, bai = _resolve_official_chapter_and_lesson(
+      lop_str=lop_str,
+      chapter=chapter,
+      raw_bai=raw_bai,
+      trang_val=trang_val,
+      question_text=q_stem,
+  )
 
-  mon_val = str(node.get("mon", "")).strip() or (
+  mon_val = (
       "Khoa học tự nhiên (Vật lý)" if lop_str in ("6", "7", "8", "9") else "Vật lý"
   )
   bo_sach_val = str(node.get("bo_sach", "")).strip() or "Cánh Diều"
   phan_mon = str(node.get("phan_mon", "")).strip().lower() or "vat_ly"
+  ans_input_type = (
+      _classify_short_answer_style(str(correct_ans), q_stem)
+      if (dang_raw or "trac_nghiem") == "tra_loi_ngan"
+      else ""
+  )
   return {
       "id": str(node.get("id", "")).strip(),
       "mon": mon_val,
@@ -734,6 +1020,7 @@ def _parse_mcq_from_node(node: dict) -> dict | None:
       "trang": trang_val,
       "muc_do": str(node.get("muc_do", "")).strip(),
       "dang_cau_hoi": dang_raw or "trac_nghiem",
+      "answer_input_type": ans_input_type,
       "question": q_stem,
       "options": opts,
       "correct_answer": correct_ans,
@@ -744,10 +1031,13 @@ def _parse_mcq_from_node(node: dict) -> dict | None:
 
 
 def load_question_bank(force_reload: bool = False, only_physics: bool = False) -> list[dict]:
-  global _QUESTION_CACHE, _PROMPT_SAMPLES_CACHE
-  if force_reload:
+  global _QUESTION_CACHE, _QUESTION_CACHE_MTIME, _PROMPT_SAMPLES_CACHE, _PROMPT_SAMPLES_MTIME
+  cur_mtime = os.path.getmtime(DATASET_PATH) if os.path.exists(DATASET_PATH) else 0.0
+  stale_on_disk = (_QUESTION_CACHE is not None) and (cur_mtime != _QUESTION_CACHE_MTIME)
+  if force_reload or stale_on_disk:
     _PROMPT_SAMPLES_CACHE = None
-  if _QUESTION_CACHE is None or force_reload:
+    _PROMPT_SAMPLES_MTIME = 0.0
+  if _QUESTION_CACHE is None or force_reload or stale_on_disk:
     bank = []
     if os.path.exists(DATASET_PATH):
       with open(DATASET_PATH, "r", encoding="utf-8") as f:
@@ -757,6 +1047,7 @@ def load_question_bank(force_reload: bool = False, only_physics: bool = False) -
         if parsed:
           bank.append(parsed)
     _QUESTION_CACHE = bank
+    _QUESTION_CACHE_MTIME = cur_mtime
   if only_physics:
     return [
         q for q in _QUESTION_CACHE
@@ -774,6 +1065,8 @@ def get_quiz_filters() -> dict:
   chapters_by_lop: dict[str, list[str]] = {}
   lessons_by_chapter: dict[str, list[str]] = {}
   lessons_by_lop_chapter: dict[str, dict[str, list[str]]] = {}
+  chapter_counts_by_lop_dang: dict[str, dict[str, dict[str, int]]] = {}
+  lesson_counts_by_lop_chapter_dang: dict[str, dict[str, dict[str, dict[str, int]]]] = {}
   muc_do_counts: dict[str, int] = {}
   dang_counts: dict[str, int] = {}
   tree: dict[str, dict[str, dict[str, dict]]] = {}
@@ -788,10 +1081,25 @@ def get_quiz_filters() -> dict:
       chapters_by_lop.setdefault(lop, [])
       if ch not in chapters_by_lop[lop]:
         chapters_by_lop[lop].append(ch)
+      ch_cnts = chapter_counts_by_lop_dang.setdefault(lop, {}).setdefault(
+          ch, {"all": 0, "trac_nghiem": 0, "dung_sai": 0, "tra_loi_ngan": 0}
+      )
+      ch_cnts["all"] += 1
+      if dg in ch_cnts:
+        ch_cnts[dg] += 1
       if bai:
         by_ch = lessons_by_lop_chapter.setdefault(lop, {}).setdefault(ch, [])
         if bai not in by_ch:
           by_ch.append(bai)
+        b_cnts = (
+            lesson_counts_by_lop_chapter_dang
+            .setdefault(lop, {})
+            .setdefault(ch, {})
+            .setdefault(bai, {"all": 0, "trac_nghiem": 0, "dung_sai": 0, "tra_loi_ngan": 0})
+        )
+        b_cnts["all"] += 1
+        if dg in b_cnts:
+          b_cnts[dg] += 1
     if ch and bai:
       lessons_by_chapter.setdefault(ch, [])
       if bai not in lessons_by_chapter[ch]:
@@ -815,7 +1123,10 @@ def get_quiz_filters() -> dict:
     return (0, int(m.group(1)), name) if m else (1, 0, name)
 
   def _chapter_sort_key(name: str) -> tuple[int, int, str]:
-    num_s = _extract_chuong_num(_norm_text(name))
+    n_norm = _norm_text(name)
+    if n_norm == "mo dau" or n_norm.startswith("mo dau:") or n_norm.startswith("bai mo dau"):
+      return (0, 0, name)
+    num_s = _extract_chuong_num(n_norm)
     return (0, int(num_s), name) if num_s.isdigit() else (1, 999, name)
 
   for lop, ch_arr in chapters_by_lop.items():
@@ -856,6 +1167,8 @@ def get_quiz_filters() -> dict:
       "chapters_by_lop": chapters_by_lop,
       "lessons_by_chapter": lessons_by_chapter,
       "lessons_by_lop_chapter": lessons_by_lop_chapter,
+      "chapter_counts_by_lop_dang": chapter_counts_by_lop_dang,
+      "lesson_counts_by_lop_chapter_dang": lesson_counts_by_lop_chapter_dang,
       "muc_do_counts": muc_do_counts,
       "dang_cau_hoi_counts": dang_counts,
       "teacher_hierarchy": teacher_hierarchy,
@@ -870,36 +1183,86 @@ def generate_quiz(
     dang_cau_hoi: str = "trac_nghiem",
     so_cau: int = 5,
     exclude_ids: list[str] | None = None,
+    strict_topic: bool = False,
 ) -> dict:
   bank = load_question_bank(only_physics=True)
   exclude_set = set(exclude_ids or [])
 
   lop_c = str(lop or "").strip()
+  m_lop_num = re.search(r"\b(6|7|8|9|10|11|12)\b", lop_c)
+  if m_lop_num:
+    lop_c = m_lop_num.group(1)
   chuong_n = _norm_text(chuong)
   bai_n = _norm_text(bai)
   muc_do_c = str(muc_do or "").strip().lower()
   dang_c = str(dang_cau_hoi or "trac_nghiem").strip().lower()
+  requested_count = max(1, min(int(so_cau or 5), 30))
 
-  filtered = []
-  for q in bank:
+  def _match_grade_and_dang(q: dict) -> bool:
     if q["id"] in exclude_set:
-      continue
+      return False
     if lop_c and lop_c.lower() not in ("all", "tất cả"):
       if str(q.get("lop", "")).strip() != lop_c:
-        continue
-    if not _matches_chuong_filter(q.get("chuong", ""), q.get("bai", ""), chuong):
-      continue
-    if not _matches_bai_filter(q.get("bai", ""), q.get("source", ""), q.get("chuong", ""), bai):
-      continue
-    if muc_do_c and muc_do_c not in ("all", "tất cả", "tat_ca"):
-      if str(q.get("muc_do", "")).strip().lower() != muc_do_c:
-        continue
+        return False
     if dang_c and dang_c not in ("all", "tất cả", "tat_ca"):
       if str(q.get("dang_cau_hoi", "")).strip().lower() != dang_c:
-        continue
-    filtered.append(q)
+        return False
+    return True
 
-  if not filtered:
+  # Strict same-grade & same-format base pool (never crosses grade boundaries!)
+  base_pool = [q for q in bank if _match_grade_and_dang(q)]
+
+  has_chuong_req = bool(chuong_n and chuong_n not in ("all", "tat ca"))
+  has_bai_req = bool(bai_n and bai_n not in ("all", "tat ca"))
+  has_muc_do_req = bool(muc_do_c and muc_do_c not in ("all", "tất cả", "tat_ca"))
+
+  tier1 = []
+  tier2 = []  # same lop + chuong + bai + dang, relax muc_do
+  tier3 = []  # same lop + chuong + dang, relax bai & muc_do
+  tier4 = []  # same lop + dang, relax chuong & bai & muc_do
+  for q in base_pool:
+    m_ch = (not has_chuong_req) or _matches_chuong_filter(q.get("chuong", ""), q.get("bai", ""), chuong)
+    m_bai = (not has_bai_req) or _matches_bai_filter(q.get("bai", ""), q.get("source", ""), q.get("chuong", ""), bai)
+    m_md = (not has_muc_do_req) or (str(q.get("muc_do", "")).strip().lower() == muc_do_c)
+    if m_ch and m_bai and m_md:
+      tier1.append(q)
+    elif m_ch and m_bai:
+      tier2.append(q)
+    elif m_ch:
+      tier3.append(q)
+    else:
+      tier4.append(q)
+
+  if has_chuong_req and not tier1 and not tier2 and not tier3:
+    for q in base_pool:
+      content_hay = _norm_text(
+          f"{q.get('chuong', '')} {q.get('bai', '')} {q.get('question', '')} {q.get('explanation', '')} {q.get('source', '')}"
+      )
+      if _topic_tokens_match_text(chuong, content_hay):
+        m_bai = (not has_bai_req) or _matches_bai_filter(q.get("bai", ""), q.get("source", ""), q.get("chuong", ""), bai)
+        m_md = (not has_muc_do_req) or (str(q.get("muc_do", "")).strip().lower() == muc_do_c)
+        if m_bai and m_md:
+          tier1.append(q)
+        elif m_bai:
+          tier2.append(q)
+        else:
+          tier3.append(q)
+
+  if strict_topic and has_chuong_req and not tier1 and not tier2 and not tier3:
+    return {
+        "status": "empty",
+        "questions": [],
+        "total_available": 0,
+        "requested_count": requested_count,
+        "exact_match_count": 0,
+        "supplemented_count": 0,
+        "message": (
+            f"Hiện ngân hàng câu hỏi Lớp {lop_c or 'đã chọn'} chưa có câu trắc nghiệm khớp đúng chủ đề \"{chuong}\". "
+            "Bạn hãy thử nêu tên chương/bài cụ thể hơn hoặc yêu cầu tôi tự soạn câu hỏi luyện tập theo SGK nhé!"
+        ),
+    }
+
+  if not base_pool:
     label_map = {
         "trac_nghiem": "Trắc nghiệm nhiều lựa chọn",
         "dung_sai": "Đúng / Sai (4 ý a, b, c, d)",
@@ -910,45 +1273,81 @@ def generate_quiz(
         "status": "empty",
         "questions": [],
         "total_available": 0,
+        "requested_count": requested_count,
+        "exact_match_count": 0,
+        "supplemented_count": 0,
         "message": (
             f"Hiện chưa có câu hỏi phù hợp cho bộ lọc bạn chọn (Dạng: {dang_label}"
             + (f", Lớp: {lop_c}" if lop_c and lop_c.lower() not in ("all", "tất cả") else "")
-            + (f", {chuong}" if chuong_n and chuong_n not in ("all", "tat ca") else "")
-            + (f", Mức độ: {muc_do_c}" if muc_do_c and muc_do_c != "all" else "")
+            + (f", {chuong}" if has_chuong_req else "")
+            + (f", Mức độ: {muc_do_c}" if has_muc_do_req else "")
             + "). Bạn hãy thử chọn sang Bài học, Mức độ hoặc Dạng câu hỏi khác nhé!"
         ),
     }
 
-  count = max(1, min(int(so_cau or 5), len(filtered), 30))
-  picked = random.sample(filtered, count)
+  # Fill requested_count progressively while strictly staying inside the same grade & format
+  picked: list[dict] = []
+  picked_ids: set[str] = set()
+  exact_picked_cnt = 0
+  for tier_idx, tier_list in enumerate((tier1, tier2, tier3, tier4), start=1):
+    need = requested_count - len(picked)
+    if need <= 0:
+      break
+    avail = [q for q in tier_list if q["id"] not in picked_ids]
+    if not avail:
+      continue
+    take = avail if len(avail) <= need else random.sample(avail, need)
+    for q in take:
+      picked.append(q)
+      picked_ids.add(q["id"])
+    if tier_idx == 1:
+      exact_picked_cnt = len(take)
+
+  supplemented_cnt = max(0, len(picked) - exact_picked_cnt)
   safe_questions = []
   for q in picked:
     safe_questions.append({
         "id": q["id"],
+        "mon": q.get("mon", ""),
         "lop": q["lop"],
         "chuong": q["chuong"],
         "bai": q["bai"],
         "trang": q.get("trang", ""),
         "muc_do": q["muc_do"],
         "dang_cau_hoi": q["dang_cau_hoi"],
+        "answer_input_type": q.get("answer_input_type", ""),
         "question": q["question"],
         "options": q["options"],
         "source": q["source"],
+        "topic_label": _format_review_topic_label(q),
         "images": _select_primary_quiz_image(q["images"], q["question"], q.get("options")),
     })
+
+  if supplemented_cnt > 0:
+    msg = (
+        f"Đã tạo đủ {len(safe_questions)}/{requested_count} câu hỏi Lớp {lop_c or 'đã chọn'} "
+        f"(gồm {exact_picked_cnt} câu khớp đúng bộ lọc hẹp và bổ sung {supplemented_cnt} câu cùng khối lớp & dạng bài để đủ số lượng)."
+    )
+  else:
+    msg = f"Đã lấy đủ {len(safe_questions)}/{len(tier1)} câu hỏi thật từ kho dữ liệu."
 
   return {
       "status": "ok",
       "questions": safe_questions,
-      "total_available": len(filtered),
-      "message": f"Đã lấy {len(safe_questions)}/{len(filtered)} câu hỏi thật từ kho dữ liệu.",
+      "total_available": len(tier1) if len(tier1) >= len(safe_questions) else len(base_pool),
+      "exact_available": len(tier1),
+      "requested_count": requested_count,
+      "exact_match_count": exact_picked_cnt,
+      "supplemented_count": supplemented_cnt,
+      "message": msg,
   }
 
 
 def get_chapter_prompt_samples(force_reload: bool = False) -> dict:
   """Build dynamic Lớp -> Chương -> Prompt mẫu lists grounded in mmkg_dataset.json."""
-  global _PROMPT_SAMPLES_CACHE
-  if _PROMPT_SAMPLES_CACHE is not None and not force_reload:
+  global _PROMPT_SAMPLES_CACHE, _PROMPT_SAMPLES_MTIME
+  cur_mtime = os.path.getmtime(DATASET_PATH) if os.path.exists(DATASET_PATH) else 0.0
+  if _PROMPT_SAMPLES_CACHE is not None and not force_reload and cur_mtime == _PROMPT_SAMPLES_MTIME:
     return _PROMPT_SAMPLES_CACHE
 
   lops = ["6", "7", "8", "9", "10", "11", "12"]
@@ -1029,12 +1428,64 @@ def get_chapter_prompt_samples(force_reload: bool = False) -> dict:
       "chapters_by_lop": chapters_by_lop,
       "prompts_by_lop_chapter": prompts_by_lop_chapter,
   }
+  _PROMPT_SAMPLES_MTIME = cur_mtime
   return _PROMPT_SAMPLES_CACHE
 
 
 def _normalize_short_answer(val: str) -> str:
   s = str(val or "").strip().lower().replace(",", ".")
   s = re.sub(r"\s+", "", s)
+  return s
+
+
+def _normalize_symbol_expr(raw: str) -> str:
+  """Normalize Greek/SI keyboard shorthand in short answers (e.g. 'pi rad' == 'π rad', 'wA' == 'ωA', 'uF' == 'µF')."""
+  s = str(raw or "").strip()
+  if not s:
+    return ""
+  s = s.replace("$", "")
+  s = re.sub(r"\\(?:text|mathrm)\{([^}]*)\}", r"\1", s)
+  for pat, rep in (
+      (r"\\pi\b", "pi"),
+      (r"\\omega\b", "w"),
+      (r"\\lambda\b", "lambda"),
+      (r"\\varphi\b|\\phi\b|\\Phi\b", "phi"),
+      (r"\\alpha\b", "a"),
+      (r"\\beta\b", "beta"),
+      (r"\\gamma\b", "gamma"),
+      (r"\\theta\b", "theta"),
+      (r"\\Delta\b|\\delta\b", "delta"),
+      (r"\\mu\b", "u"),
+      (r"\\Omega\b", "ohm"),
+  ):
+    s = re.sub(pat, rep, s)
+  for ch, rep in (
+      ("π", "pi"),
+      ("Π", "pi"),
+      ("ω", "w"),
+      ("Ω", "ohm"),
+      ("λ", "lambda"),
+      ("φ", "phi"),
+      ("ϕ", "phi"),
+      ("Φ", "phi"),
+      ("α", "a"),
+      ("β", "beta"),
+      ("γ", "gamma"),
+      ("θ", "theta"),
+      ("Δ", "delta"),
+      ("δ", "delta"),
+      ("µ", "u"),
+      ("μ", "u"),
+  ):
+    s = s.replace(ch, rep)
+  s = _norm_text(s)
+  s = re.sub(r"\bomega\b", "w", s)
+  s = re.sub(r"\balpha\b", "a", s)
+  s = re.sub(r"\bmicro\s*(?=[fcasvm])", "u", s)
+  s = re.sub(r"(?<=\d),(?=\d)", ".", s)
+  s = re.sub(r"[·*×\s]", "", s)
+  # Strip multiplication dot between letters/symbols (e.g. w.A -> wa) while keeping decimal dots between digits
+  s = re.sub(r"(?<!\d)\.(?!\d)", "", s)
   return s
 
 
@@ -1089,9 +1540,23 @@ _SHORT_ANS_ANTONYM_PAIRS = (
 
 
 def _canonicalize_short_text(raw: str) -> str:
-  s = _norm_text(raw)
+  pre = str(raw or "")
+  for ch, rep in (
+      ("π", " pi "),
+      ("ω", " omega "),
+      ("λ", " lambda "),
+      ("φ", " phi "),
+      ("ϕ", " phi "),
+      ("Δ", " delta "),
+      ("µ", " u"),
+      ("μ", " u"),
+      ("Ω", " ohm "),
+  ):
+    pre = pre.replace(ch, rep)
+  s = _norm_text(pre)
   s = s.replace("di-ot", "diot").replace("di ot", "diot")
   s = s.replace("phan ky", "phan ki")
+  s = re.sub(r"\bchu\s+ky\b", "chu ki", s)
   s = re.sub(r"\btkht\b", "thau kinh hoi tu", s)
   s = re.sub(r"\btkpk\b", "thau kinh phan ki", s)
   s = re.sub(r"\bkhong\s+thuc\s+hien\s+cong\b", "khong sinh cong", s)
@@ -1108,14 +1573,19 @@ def _grade_short_answer(user_ans: str, correct: str, question_text: str = "") ->
   if not u_raw or not c_raw:
     return False
 
-  # 1. Exact compact match & formula equivalence (e.g. 'p = d.h' == 'p = d*h' == 'p = dh')
+  # 1. Exact compact match, Greek/SI keyboard shorthand & formula equivalence
+  # (e.g. 'p = d.h' == 'p = d*h' == 'p = dh', 'pi rad' == 'π rad', 'wA' == 'ωA', '3 uF' == '3 µF')
   u_compact = _normalize_short_answer(u_raw)
   c_compact = _normalize_short_answer(c_raw)
   if u_compact == c_compact:
     return True
+  u_sym = _normalize_symbol_expr(u_raw)
+  c_sym = _normalize_symbol_expr(c_raw)
+  if u_sym and c_sym and u_sym == c_sym:
+    return True
   u_f = re.sub(r"[·*×.\s]", "", _norm_text(u_raw))
   c_f = re.sub(r"[·*×.\s]", "", _norm_text(c_raw))
-  if "=" in c_f and u_f == c_f:
+  if "=" in c_f and (u_f == c_f or (u_sym and u_sym == c_sym)):
     return True
 
   # 2. Leading numeric comparison (safe for units with exponents like kg/m3, cm3, m2)
@@ -1151,27 +1621,45 @@ def _grade_short_answer(user_ans: str, correct: str, question_text: str = "") ->
       paren_aliases.append(_canonicalize_short_text(cleaned_grp))
   if u_can in paren_aliases and len(u_can) >= 1:
     return True
-  # Also allow exact match to leading term before parenthesis (e.g., 'gold' for 'Gold (Vàng) ...')
-  m_lead_paren = re.match(r"^([a-z0-9\s]{2,30}?)\s*\(", _norm_text(c_raw))
-  if m_lead_paren and u_can == _canonicalize_short_text(m_lead_paren.group(1)):
-    return True
-  # Check embedded numeric value when correct answer has text + number (e.g., 'Gold (Vàng) với 19 300 kg/m3')
+  # Also allow exact match or concise leading-concept prefix before parenthesis
+  # (e.g. 'gold' for 'Gold (Vàng) ...', 'chu kì'/'chu kỳ' for 'Chu kì dao động (T)')
+  m_lead_paren = re.match(r"^([a-z0-9\s]{2,45}?)\s*\(", _norm_text(c_raw))
+  if m_lead_paren:
+    lead_can = _canonicalize_short_text(m_lead_paren.group(1))
+    if u_can == lead_can:
+      return True
+    if len(u_can.split()) >= 2 and lead_can.startswith(u_can + " "):
+      return True
+  # Check embedded numeric value when correct answer has text + number (e.g., 'Gold (Vàng) với 19 300 kg/m3', '-273 °C', '0,80 V', '12,5%')
   if u_num is not None:
     c_collapsed = re.sub(r"(?<=\d)\s+(?=\d{3}(?!\d))", "", _norm_text(c_raw))
-    m_emb = re.search(r"\b(\d+(?:\.\d+)?)\s*(?:kg/m3|g/cm3|pa|kpa|n/m2|cm3|m3|ml|g|kg|a|ma|v|mv|kv|w|kw|kwh|j|kj|ohm|kohm|hz)\b", c_collapsed)
-    if m_emb:
+    c_collapsed = re.sub(r"(?<=\d),(?=\d)", ".", c_collapsed)
+    emb_matches = re.findall(
+        r"(?<![a-z0-9.])([+-]?\d+(?:\.\d+)?)\s*(?:%|°c|oc|do\s*c|k|kg/m3|g/cm3|pa|kpa|atm|n/m2|cm3|m3|lit|ml|g|kg|a|ma|v|mv|kv|wb/s|wb|t|w|kw|kwh|j|kj|mev|ev|bq|ci|mci|ohm|kohm|hz|khz|mhz|s|ngay|nam|gio)\b|(?<![a-z0-9.])([+-]?\d+(?:\.\d+)?)\s*%",
+        c_collapsed,
+    )
+    for g1, g2 in emb_matches:
+      num_tok = g1 or g2
+      if not num_tok:
+        continue
       try:
-        emb_val = float(m_emb.group(1))
+        emb_val = float(num_tok)
         if abs(u_num - emb_val) <= max(1e-3, abs(emb_val) * 0.01):
           return True
       except Exception:
         pass
 
   # 3b. Core content token overlap (discounting words merely copied from the question stem)
+  # Guard against differing numeric coefficients/multipliers (e.g. '2 pi rad' must NOT match 'π rad')
+  u_num_tokens = {n for n in re.findall(r"\d+(?:\.\d+)?", u_can) if n != "1"}
+  c_num_tokens = {n for n in re.findall(r"\d+(?:\.\d+)?", c_can) if n != "1"}
+  if u_num_tokens != c_num_tokens:
+    return False
+
   def _content_tokens(text_can: str) -> set[str]:
     return {
         t for t in re.findall(r"[a-z0-9]+", text_can)
-        if len(t) >= 2 and t not in _SHORT_ANS_STOPWORDS
+        if (len(t) >= 2 or t.isdigit()) and t not in _SHORT_ANS_STOPWORDS
     }
 
   u_toks = _content_tokens(u_can)
@@ -1266,7 +1754,7 @@ def submit_quiz(
             (user_id, qid),
         )
       else:
-        lesson = q.get("source") or q.get("chuong") or f"Vật lý lớp {q.get('lop', '')}"
+        lesson = _format_review_topic_label(q)
         if lesson and lesson not in lessons_to_review:
           lessons_to_review.append(lesson)
         conn.execute(
@@ -1275,7 +1763,9 @@ def submit_quiz(
               (user_id, question_id, question_json, user_answer_json, correct_answer_json, lesson_ref, wrong_count, last_wrong_at, resolved)
             VALUES (?, ?, ?, ?, ?, ?, 1, ?, 0)
             ON CONFLICT(user_id, question_id) DO UPDATE SET
+              question_json = excluded.question_json,
               user_answer_json = excluded.user_answer_json,
+              lesson_ref = excluded.lesson_ref,
               wrong_count = wrong_questions.wrong_count + 1,
               last_wrong_at = excluded.last_wrong_at,
               resolved = 0
@@ -1293,13 +1783,16 @@ def submit_quiz(
 
       results.append({
           "id": qid,
+          "mon": q.get("mon", ""),
           "lop": q.get("lop", ""),
           "chuong": q.get("chuong", ""),
           "bai": q.get("bai", ""),
           "trang": q.get("trang", ""),
+          "topic_label": _format_review_topic_label(q),
           "question": q["question"],
           "options": q["options"],
           "dang_cau_hoi": q["dang_cau_hoi"],
+          "answer_input_type": q.get("answer_input_type", ""),
           "user_answer": user_ans,
           "correct_answer": q["correct_answer"],
           "is_correct": is_correct,
@@ -1310,7 +1803,8 @@ def submit_quiz(
       })
 
     n = len(results)
-    score_10 = round((total_points / n) * 10.0, 2) if n > 0 else 0.0
+    correct_count = max(0, min(correct_count, n))
+    score_10 = max(0.0, min(10.0, round((total_points / n) * 10.0, 2))) if n > 0 else 0.0
     f_info = filters or {}
     if n > 0:
       conn.execute(
@@ -1349,10 +1843,15 @@ def submit_quiz(
 
 
 def get_wrong_questions_and_history(
-    user_id: str, include_resolved: bool = False
+    user_id: str, include_resolved: bool = False, lop: str = ""
 ) -> dict:
   init_sqlite()
   user_id = (user_id or "guest").strip().lower()
+  lop_filter = ""
+  m_lf = re.search(r"\b(6|7|8|9|10|11|12)\b", str(lop or "").strip())
+  if m_lf:
+    lop_filter = m_lf.group(1)
+
   with _get_conn() as conn:
     where_res = "" if include_resolved else "AND resolved = 0"
     rows = conn.execute(
@@ -1367,7 +1866,7 @@ def get_wrong_questions_and_history(
 
     attempts = conn.execute(
         """
-        SELECT id, created_at, lop, chuong, muc_do, dang_cau_hoi, total_questions, correct_count, score_10
+        SELECT id, created_at, lop, chuong, bai, muc_do, dang_cau_hoi, total_questions, correct_count, score_10
         FROM quiz_attempts
         WHERE user_id = ?
         ORDER BY created_at DESC
@@ -1381,40 +1880,115 @@ def get_wrong_questions_and_history(
   for r in rows:
     q = json.loads(r["question_json"])
     q_bank = bank_by_id.get(r["question_id"], {})
-    correct_ans = q.get("correct_answer")
+    q_lop = str(q_bank.get("lop") or q.get("lop") or "").strip()
+    if lop_filter and q_lop != lop_filter:
+      continue
+    correct_ans = q_bank.get("correct_answer") if q_bank.get("correct_answer") not in (None, "") else q.get("correct_answer")
     if correct_ans in (None, "") and r["correct_answer_json"]:
       try:
         correct_ans = json.loads(r["correct_answer_json"])
       except Exception:
         correct_ans = r["correct_answer_json"]
-    if correct_ans in (None, ""):
-      correct_ans = q_bank.get("correct_answer", "")
-    explanation = q.get("explanation") or q_bank.get("explanation", "")
-    trang = q.get("trang") or q_bank.get("trang", "")
-    images = q.get("images") or q_bank.get("images", [])
+    explanation = q_bank.get("explanation") or q.get("explanation", "")
+    trang = q_bank.get("trang") or q.get("trang", "")
+    chuong_v = q_bank.get("chuong") or q.get("chuong", "")
+    bai_v = q_bank.get("bai") or q.get("bai", "")
+    chuong_v, bai_v = _resolve_official_chapter_and_lesson(q_lop, chuong_v, bai_v, trang)
+    dang_v = q_bank.get("dang_cau_hoi") or q.get("dang_cau_hoi", "trac_nghiem")
+    q_txt = q_bank.get("question") or q.get("question", "")
+    q_opts = q_bank.get("options") or q.get("options", {})
+    raw_images = q_bank.get("images") if q_bank else q.get("images", [])
+    safe_images = _select_primary_quiz_image(raw_images, q_txt, q_opts)
+    merged_for_label = {"lop": q_lop, "chuong": chuong_v, "bai": bai_v}
+    ans_input_type = (
+        q_bank.get("answer_input_type")
+        or (_classify_short_answer_style(str(correct_ans or ""), q_txt) if dang_v == "tra_loi_ngan" else "")
+    )
     wrong_list.append({
         "id": r["question_id"],
-        "lop": q.get("lop") or q_bank.get("lop", ""),
-        "chuong": q.get("chuong") or q_bank.get("chuong", ""),
-        "bai": q.get("bai") or q_bank.get("bai", ""),
+        "mon": q_bank.get("mon") or ("Khoa học tự nhiên (Vật lý)" if q_lop in ("6", "7", "8", "9") else "Vật lý"),
+        "lop": q_lop,
+        "chuong": chuong_v,
+        "bai": bai_v,
         "trang": trang,
-        "dang_cau_hoi": q.get("dang_cau_hoi") or q_bank.get("dang_cau_hoi", "trac_nghiem"),
-        "question": q.get("question") or q_bank.get("question", ""),
-        "options": q.get("options") or q_bank.get("options", {}),
+        "topic_label": _format_review_topic_label(merged_for_label),
+        "dang_cau_hoi": dang_v,
+        "answer_input_type": ans_input_type,
+        "question": q_txt,
+        "options": q_opts,
         "correct_answer": correct_ans,
         "explanation": explanation,
-        "source": q.get("source") or q_bank.get("source", ""),
-        "images": images,
+        "source": q_bank.get("source") or q.get("source", ""),
+        "images": safe_images,
         "last_user_answer": json.loads(r["user_answer_json"]),
         "wrong_count": r["wrong_count"],
         "last_wrong_at": r["last_wrong_at"],
         "resolved": bool(r["resolved"]),
     })
 
-  history_list = [dict(a) for a in attempts]
+  history_list = []
+  for a in attempts:
+    row_d = dict(a)
+    a_lop_raw = str(row_d.get("lop") or "").strip()
+    m_alop = re.search(r"\b(6|7|8|9|10|11|12)\b", a_lop_raw)
+    a_lop_num = m_alop.group(1) if m_alop else ""
+    if lop_filter and a_lop_num and a_lop_num != lop_filter:
+      continue
+    tot_q = max(0, int(row_d.get("total_questions") or 0))
+    corr_q = max(0, int(row_d.get("correct_count") or 0))
+    if tot_q > 0 and corr_q > tot_q:
+      corr_q = tot_q
+    sc10 = float(row_d.get("score_10") or 0.0)
+    sc10 = max(0.0, min(10.0, round(sc10, 2)))
+    ch_clean, bai_clean = _resolve_official_chapter_and_lesson(
+        a_lop_num, str(row_d.get("chuong") or ""), str(row_d.get("bai") or ""), ""
+    ) if (row_d.get("chuong") and str(row_d.get("chuong")).lower() not in ("all", "tất cả")) else ("", "")
+    row_d["total_questions"] = tot_q
+    row_d["correct_count"] = corr_q
+    row_d["score_10"] = sc10
+    row_d["accuracy_pct"] = round((corr_q / tot_q) * 100) if tot_q > 0 else 0
+    row_d["topic_label"] = ch_clean or (f"Tổng hợp Lớp {a_lop_num}" if a_lop_num else "Ôn tập tổng hợp")
+    history_list.append(row_d)
+
+  cluster_map: dict[tuple[str, str, str], dict] = {}
+  for item in wrong_list:
+    c_lop = str(item.get("lop") or "").strip()
+    c_chuong = str(item.get("chuong") or "").strip() or "Kiến thức trọng tâm"
+    c_bai = str(item.get("bai") or "").strip() or c_chuong
+    c_key = (c_lop, c_chuong, c_bai)
+    entry = cluster_map.get(c_key)
+    if entry is None:
+      entry = {
+          "cluster_key": f"{c_lop}||{c_chuong}||{c_bai}",
+          "lop": c_lop,
+          "mon": item.get("mon") or ("Khoa học tự nhiên (Vật lý)" if c_lop in ("6", "7", "8", "9") else "Vật lý"),
+          "chuong": c_chuong,
+          "bai": c_bai,
+          "topic_label": item.get("topic_label") or f"{c_chuong} · {c_bai}",
+          "total_wrong": 0,
+          "wrong_attempts_sum": 0,
+          "by_format": {"trac_nghiem": 0, "dung_sai": 0, "tra_loi_ngan": 0},
+          "question_ids": [],
+      }
+      cluster_map[c_key] = entry
+    entry["total_wrong"] += 1
+    entry["wrong_attempts_sum"] += int(item.get("wrong_count") or 1)
+    fmt = str(item.get("dang_cau_hoi") or "trac_nghiem").strip()
+    if fmt not in entry["by_format"]:
+      fmt = "trac_nghiem"
+    entry["by_format"][fmt] += 1
+    if item.get("id"):
+      entry["question_ids"].append(item["id"])
+
+  weak_clusters = sorted(
+      cluster_map.values(),
+      key=lambda c: (-c["total_wrong"], -c["wrong_attempts_sum"], str(c.get("lop") or ""), str(c.get("bai") or "")),
+  )
+
   return {
       "status": "ok",
       "wrong_questions": wrong_list,
+      "weak_clusters": weak_clusters,
       "attempts": history_list,
   }
 
@@ -3007,8 +3581,18 @@ def get_webhook_url() -> str:
 
 
 def dispatch_webhook_async(event_type: str, payload: dict):
+  if (payload or {}).get("is_test_simulation"):
+    return
   url = get_webhook_url()
   if not url or not url.startswith(("http://", "https://")):
+    return
+
+  if "docs.google.com/spreadsheets/d/" in url:
+    try:
+      import admin_data_service
+      admin_data_service.trigger_google_sheet_sync_async(url)
+    except Exception:
+      pass
     return
 
   def _send():

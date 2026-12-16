@@ -1,0 +1,277 @@
+{
+  "generated_at": "2026-12-16T02:16:09.710201+00:00",
+  "curriculum_standard": "GDPT 2018 (SGK Cánh Diều)",
+  "review_status": "pending_review",
+  "published_to_students": false,
+  "origin_breakdown": {
+    "vatly_cd_2000_direct": 2210,
+    "sheet_20261216": 80,
+    "vatly_cd_2000_reclassified": 69,
+    "pdf_ly_thuyet": 329,
+    "mmkg_supplemental": 55
+  },
+  "sources": [
+    {
+      "source_id": "SRC-MMKG-DATASET",
+      "education_level": "THCS + THPT",
+      "grades": [
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12"
+      ],
+      "doc_type": "Ngân hàng câu hỏi & nút lý thuyết chuẩn hóa (JSON)",
+      "title": "Kho dữ liệu đa phương thức SGK Cánh Diều (mmkg_dataset.json)",
+      "source_path": "mmkg_dataset.json",
+      "year_version": "[CHƯA GHI NĂM TRONG TÀI LIỆU] (mtime 2026-12-16)",
+      "item_count": 2743,
+      "status": "CO_NGUON_THUC_TE",
+      "review_status": "pending_review",
+      "notes": "Gồm 2398 câu hỏi Vật lý dùng cho luyện tập/kiểm tra, 16 mục L6 ngoài Vật lý bị lọc, 329 nút lý thuyết PDF-*."
+    },
+    {
+      "source_id": "SRC-EXCEL-VATLY-CD-2000",
+      "education_level": "THCS + THPT",
+      "grades": [
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12"
+      ],
+      "doc_type": "Bảng tính nguồn câu hỏi gốc (Excel)",
+      "title": "Nguồn câu hỏi thô vatly_cd_2000.xlsx (sheet LỚP DU)",
+      "source_path": "storage/raw_data/vatly_cd_2000.xlsx",
+      "year_version": "[CHƯA GHI NĂM TRONG TÀI LIỆU] (mtime 2026-12-15)",
+      "item_count": 2286,
+      "status": "CO_NGUON_THUC_TE",
+      "review_status": "pending_review",
+      "notes": "Nguồn gốc của 2.279 node trong mmkg_dataset.json (2.210 khớp thẳng lớp + 69 chuyển L9->L8)."
+    },
+    {
+      "source_id": "SRC-SHEET-DUYET-20261216",
+      "education_level": "THCS + THPT",
+      "grades": [
+        "9",
+        "10",
+        "11"
+      ],
+      "doc_type": "Bảng bổ sung & chỉnh sửa đã duyệt (Excel)",
+      "title": "Phiếu bổ sung câu hỏi duyet_cau_hoi_sheet_20261216.xlsx",
+      "source_path": "storage/exports/duyet_cau_hoi_sheet_20261216.xlsx",
+      "year_version": "2026-12-16 (ghi trên tên tệp)",
+      "item_count": 80,
+      "status": "CO_NGUON_THUC_TE",
+      "review_status": "pending_review",
+      "notes": "Sheet LOP9_VA_CHINH_SUA (38 dòng) và LOP10_MOI_BO_SUNG (42 dòng)."
+    },
+    {
+      "source_id": "SRC-CURRICULUM-SPECS-INTERNAL",
+      "education_level": "THCS + THPT",
+      "grades": [
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12"
+      ],
+      "doc_type": "Quy chuẩn dạng câu hỏi & ma trận nội bộ hệ thống",
+      "title": "Đặc tả 3 dạng GDPT 2018 & ma trận 3 mức độ trong mã nguồn/tài liệu",
+      "source_path": "teacher_service.py; quiz_service.py; .agent/agents/04_physics_curriculum_professor.md; .agent/skills/skill-data-rag.md; prompts/tutor_system.md",
+      "year_version": "GDPT 2018 (phiên bản cấu hình nội bộ 2026-12-16)",
+      "item_count": 7,
+      "status": "CO_NGUON_THUC_TE",
+      "review_status": "pending_review",
+      "notes": "Chuẩn hóa 3 dạng: trac_nghiem (A/B/C/D), dung_sai (4 ý a/b/c/d, thang 0.1/0.25/0.5/1.0), tra_loi_ngan; ma trận 3 mức độ mặc định 40/40/20."
+    },
+    {
+      "source_id": "SRC-SGK-L6",
+      "education_level": "THCS",
+      "grades": [
+        "6"
+      ],
+      "doc_type": "Sách giáo khoa gốc Cánh Diều (PDF)",
+      "title": "SGK KHTN Lớp 6 Cánh Diều (182 trang)",
+      "source_path": "textbooks/SGK KHTN 6 CD.pdf",
+      "year_version": "[CHƯA GHI NĂM TRONG TÀI LIỆU] | PDF metadata năm 2021 (D:20210909115035+07'00')",
+      "item_count": 182,
+      "status": "CO_NGUON_THUC_TE",
+      "review_status": "pending_review",
+      "notes": "PDF scan (0/182 trang có lớp văn bản); bù trang cấu hình tại storage/pdf_page_offsets.json."
+    },
+    {
+      "source_id": "SRC-SGK-L7",
+      "education_level": "THCS",
+      "grades": [
+        "7"
+      ],
+      "doc_type": "Sách giáo khoa gốc Cánh Diều (PDF)",
+      "title": "SGK KHTN Lớp 7 Cánh Diều (174 trang)",
+      "source_path": "textbooks/SGK KHTN 7 CD.pdf",
+      "year_version": "[CHƯA GHI NĂM TRONG TÀI LIỆU] | PDF metadata năm 2022 (D:20220712163259+07'00')",
+      "item_count": 174,
+      "status": "CO_NGUON_THUC_TE",
+      "review_status": "pending_review",
+      "notes": "PDF scan (0/174 trang có lớp văn bản); bù trang cấu hình tại storage/pdf_page_offsets.json."
+    },
+    {
+      "source_id": "SRC-SGK-L8",
+      "education_level": "THCS",
+      "grades": [
+        "8"
+      ],
+      "doc_type": "Sách giáo khoa gốc Cánh Diều (PDF)",
+      "title": "SGK KHTN Lớp 8 Cánh Diều (210 trang)",
+      "source_path": "textbooks/SGK KHTN 8 CD.pdf",
+      "year_version": "[CHƯA GHI NĂM TRONG TÀI LIỆU] | PDF metadata năm 2023 (D:20230428030927Z)",
+      "item_count": 210,
+      "status": "CO_NGUON_THUC_TE",
+      "review_status": "pending_review",
+      "notes": "PDF scan (0/210 trang có lớp văn bản); bù trang cấu hình tại storage/pdf_page_offsets.json."
+    },
+    {
+      "source_id": "SRC-SGK-L9",
+      "education_level": "THCS",
+      "grades": [
+        "9"
+      ],
+      "doc_type": "Sách giáo khoa gốc Cánh Diều (PDF)",
+      "title": "SGK KHTN Lớp 9 Cánh Diều (220 trang)",
+      "source_path": "textbooks/SGK KHTN 9 CD.pdf",
+      "year_version": "[CHƯA GHI NĂM TRONG TÀI LIỆU] | PDF metadata năm 2024 (D:20240103213527+07'00')",
+      "item_count": 220,
+      "status": "CO_NGUON_THUC_TE",
+      "review_status": "pending_review",
+      "notes": "PDF scan (0/220 trang có lớp văn bản); bù trang cấu hình tại storage/pdf_page_offsets.json."
+    },
+    {
+      "source_id": "SRC-SGK-L10",
+      "education_level": "THPT",
+      "grades": [
+        "10"
+      ],
+      "doc_type": "Sách giáo khoa gốc Cánh Diều (PDF)",
+      "title": "SGK Vật lí Lớp 10 Cánh Diều (122 trang)",
+      "source_path": "textbooks/SGK VL 10 CD.pdf",
+      "year_version": "[CHƯA GHI NĂM TRONG TÀI LIỆU] | PDF metadata năm 2022 (D:20220711195217+07'00')",
+      "item_count": 122,
+      "status": "CO_NGUON_THUC_TE",
+      "review_status": "pending_review",
+      "notes": "PDF scan (0/122 trang có lớp văn bản); bù trang cấu hình tại storage/pdf_page_offsets.json."
+    },
+    {
+      "source_id": "SRC-SGK-L11",
+      "education_level": "THPT",
+      "grades": [
+        "11"
+      ],
+      "doc_type": "Sách giáo khoa gốc Cánh Diều (PDF)",
+      "title": "SGK Vật lí Lớp 11 Cánh Diều (111 trang)",
+      "source_path": "textbooks/SGK VL 11 CD.pdf",
+      "year_version": "[CHƯA GHI NĂM TRONG TÀI LIỆU] | PDF metadata năm 2023 (D:20230222121341Z)",
+      "item_count": 111,
+      "status": "CO_NGUON_THUC_TE",
+      "review_status": "pending_review",
+      "notes": "PDF scan (0/111 trang có lớp văn bản); bù trang cấu hình tại storage/pdf_page_offsets.json."
+    },
+    {
+      "source_id": "SRC-SGK-L12",
+      "education_level": "THPT",
+      "grades": [
+        "12"
+      ],
+      "doc_type": "Sách giáo khoa gốc Cánh Diều (PDF)",
+      "title": "SGK Vật lí Lớp 12 Cánh Diều (119 trang)",
+      "source_path": "textbooks/SGK VL 12 CD.pdf",
+      "year_version": "[CHƯA GHI NĂM TRONG TÀI LIỆU] | PDF metadata năm 2024 (D:20240131135616+07'00')",
+      "item_count": 119,
+      "status": "CO_NGUON_THUC_TE",
+      "review_status": "pending_review",
+      "notes": "PDF scan (0/119 trang có lớp văn bản); bù trang cấu hình tại storage/pdf_page_offsets.json."
+    },
+    {
+      "source_id": "MISSING-MOET-CV7991-THCS-THPT",
+      "education_level": "THCS + THPT",
+      "grades": [
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12"
+      ],
+      "doc_type": "Văn bản khung ma trận & bản đặc tả đề kiểm tra định kỳ Bộ GDĐT (VD: CV 7991/BGDĐT-GDTrH)",
+      "title": "Khung ma trận & bảng đặc tả đề kiểm tra định kỳ chính thức của Bộ GDĐT",
+      "source_path": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]",
+      "year_version": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]",
+      "item_count": 0,
+      "status": "CHUA_CO_NGUON_TRONG_DU_AN",
+      "review_status": "missing_source",
+      "notes": "Chưa có tệp PDF/DOCX văn bản hướng dẫn khung ma trận/đặc tả chính thức của Bộ GDĐT trong thư mục dự án."
+    },
+    {
+      "source_id": "MISSING-MOET-DE-MAU-THCS",
+      "education_level": "THCS",
+      "grades": [
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "doc_type": "Đề kiểm tra mẫu / Đề tham khảo tuyển sinh lớp 10 KHTN (mạch Vật lý) của Bộ GDĐT / Sở GDĐT",
+      "title": "Đề mẫu / Đề minh họa cấp THCS (Lớp 6–9)",
+      "source_path": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]",
+      "year_version": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]",
+      "item_count": 0,
+      "status": "CHUA_CO_NGUON_TRONG_DU_AN",
+      "review_status": "missing_source",
+      "notes": "Hiện dự án chỉ có câu hỏi trích/biên soạn theo SGK KHTN 6–9 Cánh Diều; chưa có tệp đề kiểm tra mẫu nguyên bộ có dấu/tên kỳ thi của Bộ GDĐT."
+    },
+    {
+      "source_id": "MISSING-MOET-DE-MAU-THPT",
+      "education_level": "THPT",
+      "grades": [
+        "10",
+        "11",
+        "12"
+      ],
+      "doc_type": "Đề tham khảo / Đề minh họa Tốt nghiệp THPT môn Vật lí & Đề kiểm tra mẫu THPT của Bộ GDĐT",
+      "title": "Đề tham khảo / Đề minh họa cấp THPT (Lớp 10–12, gồm Đề minh họa TN THPT 2025+)",
+      "source_path": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]",
+      "year_version": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]",
+      "item_count": 0,
+      "status": "CHUA_CO_NGUON_TRONG_DU_AN",
+      "review_status": "missing_source",
+      "notes": "Chưa có tệp PDF/DOCX Đề tham khảo TN THPT môn Vật lí (cấu trúc 18 TN + 4 Đ/S + 6 TLN) hay đề minh họa lớp 10–12 của Bộ GDĐT trong dự án."
+    },
+    {
+      "source_id": "MISSING-BANK-TU-LUAN",
+      "education_level": "THCS + THPT",
+      "grades": [
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12"
+      ],
+      "doc_type": "Ngân hàng câu hỏi Tự luận (tu_luan) chuẩn đề kiểm tra Bộ GDĐT",
+      "title": "Kho câu hỏi Tự luận kèm barem chấm điểm THCS & THPT",
+      "source_path": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]",
+      "year_version": "[CHƯA CÓ NGUỒN TRONG DỰ ÁN]",
+      "item_count": 0,
+      "status": "CHUA_CO_NGUON_TRONG_DU_AN",
+      "review_status": "missing_source",
+      "notes": "Kho mmkg_dataset.json hiện chỉ có 3 dạng câu hỏi (trac_nghiem, dung_sai, tra_loi_ngan) và ly_thuyet; số câu tu_luan = 0."
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 # Bí mật & môi trường Python
 .env
+.env.*
+!.env.example
 __pycache__/
 venv/
 .venv/
@@ -12,21 +14,29 @@ storage/*.sqlite3-wal
 storage/*.sqlite3-shm
 storage/*.sqlite3-journal
 
-# Bản sao lưu, báo cáo đánh giá/kiểm thử & thư mục cách ly
+# Bản sao lưu, báo cáo đánh giá/kiểm thử, vết đóng vai & thư mục cách ly
 storage/backups/
-storage/exports/*.xlsx
-storage/exports/*.doc
 storage/reports/
+storage/roleplay_traces/
 storage/quarantine_*/
 latest_eval_summary.json
+
+# Chặn nội dung xuất & dữ liệu thô nhưng giữ khung thư mục (.gitkeep phải đứng sau /*)
+storage/exports/*
 !storage/exports/.gitkeep
+storage/raw_data/*
 !storage/raw_data/.gitkeep
 
 # Vector database cục bộ & thư mục tạm
 chroma_db/
 scratch/
 
-# Tệp tạm / log phát sinh & shortcut sinh tự động theo máy cục bộ
+# Tệp tạm, log, file nén nặng (>100MB) & shortcut máy cục bộ
 *.tmp
 *.log
+*.zip
+*.7z
 PhiTutor.lnk
+
+# Bỏ dấu # nếu muốn giữ 7 tệp PDF SGK ở máy cục bộ thay vì đẩy lên GitHub
+# textbooks/*.pdf

@@ -1,7 +1,7 @@
 # PHITUTOR ENGINEERING TEAM CHARTER
 Hiến chương phân công 5 chuyên gia cho hệ thống **PhiTutor — Gia sư Vật lý AI (Lớp 6–12, SGK Cánh Diều)**.
 - **Kiến trúc chuẩn:** Flask + SQLite (`app.py`, `quiz_service.py`, `teacher_service.py`, `admin_data_service.py`, `storage/phitutor.sqlite3`), RAG/ChromaDB (`rag_engine.py`, `eval_benchmark.py`, `build_db.py`, `chroma_db/`), Single-HTML PWA (`index.html`, `sw.js`, `manifest.json`), Tư liệu (`mmkg_dataset.json`, `images/`, `textbooks/`).
-- **Quy chuẩn chung:** Mọi tác vụ kỹ thuật bắt buộc tuân thủ bảng định tuyến tại `GEMINI.md` và **5 Quy tắc Bất di bất dịch** tại `.agent/workflows/strict_engineering_cycle.md`.
+- **Quy chuẩn chung:** Mọi tác vụ kỹ thuật bắt buộc tuân thủ bảng định tuyến tại `GEMINI.md` và **5 Quy tắc Bất di bất dịch** tại `.agent/workflows/strict_engineering_cycle.md`. **Bỏ nghi thức đóng vai nhiều agent tuần tự:** Không tự tạo hội thoại qua lại giữa 5 vai trò agent; thực thi thẳng vào kỹ thuật, chỉ nạp `GEMINI.md` + tra cứu tọa độ trong `CODE_MAP.md`.
 
 ## Tổ đội 5 Chuyên gia (`.agent/agents/`)
 1. **01 — Principal Backend Architect (`01_principal_backend_architect.md`):** API Flask (`/api/*`), SQLite, RBAC 3 vai trò, phòng thi Azota `/exam/<exam_code>`, phục vụ PDF/Excel tĩnh.

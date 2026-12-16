@@ -46,6 +46,7 @@ from quiz_service import (
     get_wrong_questions_and_history,
     guest_login,
     init_sqlite,
+    load_question_bank,
     log_chat_event,
     login_student,
     register_student,
@@ -71,23 +72,35 @@ from rag_engine import (
     TEXTBOOKS_DIR,
     _FALLBACK_MODELS,
     _chroma_client,
+    _generate_with_retry,
     ask_physics_bot,
     compute_exact_pdf_page,
     ensure_gemini_collection,
+    get_gemini_collection,
+    get_legacy_collection,
+    rebind_chroma_collections,
     resolve_textbook_pdf,
     retrieve_context,
 )
 from teacher_service import (
     build_exam_word_doc_bytes,
+    delete_teacher_class,
     export_exam_scores_xlsx,
     generate_teacher_exams,
     get_published_exam,
     get_published_exam_attempt_result,
+    get_teacher_profile,
+    list_teacher_classes,
     list_teacher_exams_and_submissions,
+    parse_teacher_class_excel,
+    parse_uploaded_teacher_exam,
     publish_teacher_exam,
     release_exam_scores,
+    save_teacher_profile,
+    set_teacher_exam_room_status,
     start_published_exam_attempt,
     submit_published_exam,
+    upsert_teacher_class,
 )
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -449,26 +462,205 @@ def health_check():
   })
 
 
+def _build_teacher_offline_fallback(query_txt: str, sal: str, rag_chunks: list[dict] | None = None) -> str:
+  q_low = (query_txt or "").lower()
+  if any(k in q_low for k in ("excel", "bảng điểm", "bang diem", "biểu đồ", "bieu do", "xuất", "xuat")):
+    return (
+        f"Dạ thưa {sal}, để xuất bảng điểm Excel có vẽ sẵn biểu đồ trên PhiTutor:\n"
+        "1. Chuyển sang thẻ **2. Phát Đề Online & Bảng Điểm**.\n"
+        "2. Chọn **phòng thi** và **lớp** cần xem ở thanh lọc phía trên bảng điểm.\n"
+        "3. Bấm nút **📥 Xuất Bảng Điểm (.xlsx)** — tệp tải về sẽ tự động kèm bảng điểm chi tiết và 2 biểu đồ phổ điểm (Kém → Giỏi)."
+    )
+  if any(k in q_low for k in ("danh sách lớp", "danh sach lop", "sĩ số", "si so", "phòng thi", "phong thi", "phòng chờ", "phong cho")):
+    return (
+        f"Dạ thưa {sal}, quy trình nhập lớp và mở phòng thi rất gọn:\n"
+        "1. Vào thẻ **3. Quản Lý Lớp & Sĩ Số**, bấm **📂 Nhập từ file Excel (.xlsx, .xls, .csv)** (hoặc bấm **+ Thêm học sinh**), nhập Tên lớp rồi bấm **Lưu danh sách lớp**.\n"
+        "2. Sang thẻ **1. Soạn & Trộn Đề Thi** chọn lớp, bài học và bấm **Tạo & Trộn Bộ Đề Ngay**.\n"
+        "3. Sang thẻ **2. Phát Đề Online & Bảng Điểm**, chọn **Mở phòng ngay** (hoặc **Chưa mở - Phòng chờ**) rồi bấm **Tạo & Phát Đề Online (Lấy Link)** để gửi học sinh."
+    )
+  if any(k in q_low for k in ("tab", "văng", "vang", "thoát", "thoat", "gian lận", "rời")):
+    return (
+        f"Dạ thưa {sal}, khi học sinh chuyển tab hoặc rời màn hình phòng thi:\n"
+        "- Hệ thống sẽ **cảnh báo trực tiếp** trên màn hình thí sinh và **tự động cộng dồn số lần rời tab** gửi về máy chủ.\n"
+        "- Trên thẻ **2. Phát Đề Online & Bảng Điểm**, cột **Rời tab** sẽ hiển thị rõ số lần của từng em để Thầy/Cô theo dõi và xử lý.\n"
+        "- Nếu học sinh bị văng mạng giữa chừng, các câu đã chọn được lưu tạm và em có thể mở lại link phòng thi để làm tiếp nếu chưa hết giờ."
+    )
+  if any(k in q_low for k in ("trộn", "tron", "mã đề", "ma de")):
+    return (
+        f"Dạ thưa {sal}, ở thẻ **1. Soạn & Trộn Đề Thi**, Thầy/Cô có thể nhập trực tiếp **Số mã đề cần trộn** (tối đa 200 mã đề) hoặc bấm **Chia mã đề theo sĩ số lớp** để hệ thống tự lấy đúng số lượng theo lớp đã lưu, sau đó bấm **Tạo & Trộn Bộ Đề Ngay**."
+    )
+  if rag_chunks:
+    snippets = "\n".join(
+        f"- **Lớp {c.get('lop', '')} ({c.get('chu_de', '')}):** {str(c.get('noi_dung', ''))[:260]}..."
+        for c in rag_chunks[:3]
+    )
+    return (
+        f"Dạ thưa {sal}, hiện kết nối AI trực tuyến đang tạm bận nên em gửi nhanh tư liệu SGK Cánh Diều liên quan để {sal} tham khảo:\n{snippets}"
+    )
+  return (
+      f"Dạ thưa {sal}, hiện kết nối AI trực tuyến đang tạm bận. "
+      f"{sal} có thể thử hỏi lại sau ít giây hoặc thao tác trực tiếp trên 3 thẻ: **1. Soạn & Trộn Đề Thi**, **2. Phát Đề Online & Bảng Điểm**, **3. Quản Lý Lớp & Sĩ Số** ạ."
+  )
+
+
+def _answer_teacher_assistant(
+    query_txt: str,
+    grade_txt: str = "10",
+    history: list | None = None,
+    teacher_profile: dict | None = None,
+    offline_only: bool = False,
+) -> dict:
+  prof = teacher_profile if isinstance(teacher_profile, dict) else {}
+  sal = str(prof.get("salutation") or "Thầy/Cô").strip() or "Thầy/Cô"
+  t_name = str(prof.get("full_name") or "").strip()
+  q_clean = (query_txt or "").strip()
+  if not q_clean:
+    return {
+        "status": "success",
+        "reply": f"Dạ thưa {sal}, {sal} cần em hỗ trợ tư vấn ma trận đề, hướng dẫn thao tác hay giải đáp chuyên môn Vật lý nào ạ?",
+        "metadata": {"role": "teacher", "similarity": 1.0, "similarity_pct": 100},
+        "images": [],
+        "follow_up_questions": [],
+    }
+
+  q_low = q_clean.lower()
+  non_physics_kw = (
+      "ngữ văn", "ngu van", "văn học", "lịch sử", "lich su", "địa lý", "dia ly",
+      "tiếng anh", "tieng anh", "toán học", "giải tích", "hình học",
+      "sinh học", "sinh hoc", "hóa học", "hoa hoc", "giáo dục công dân", "tin học",
+  )
+  physics_or_app_kw = (
+      "vật lý", "vat ly", "vật lí", "vat li", "khtn", "cánh diều", "phitutor",
+      "bảng điểm", "mã đề", "trộn đề", "phòng thi", "excel", "sĩ số",
+  )
+  if any(nk in q_low for nk in non_physics_kw) and not any(pk in q_low for pk in physics_or_app_kw):
+    return {
+        "status": "success",
+        "reply": (
+            f"Dạ thưa {sal}, em là Trợ lý chuyên môn **Vật lý & KHTN (mạch Vật lý) SGK Cánh Diều** của PhiTutor, "
+            f"nên xin phép không hỗ trợ soạn giáo án hay bài tập cho môn học khác ạ. "
+            f"Nếu {sal} cần soạn đề Vật lý hoặc hướng dẫn dùng phòng thi PhiTutor, em sẵn sàng hỗ trợ ngay!"
+        ),
+        "metadata": {"role": "teacher", "out_of_scope": True, "similarity": 0.0, "similarity_pct": 0},
+        "images": [],
+        "follow_up_questions": [],
+    }
+
+  is_platform_only = any(
+      k in q_low
+      for k in (
+          "excel", "bảng điểm", "bang diem", "biểu đồ", "bieu do", "phòng thi", "phong thi",
+          "phòng chờ", "phong cho", "chuyển tab", "văng", "rời màn hình", "sĩ số", "si so",
+          "danh sách lớp", "danh sach lop", "xuất word", "in pdf", "mã đề", "ma de", "trộn", "tron",
+      )
+  ) and not any(
+      pk in q_low for pk in ("cảm ứng", "điện từ", "khối lượng riêng", "động lực học", "công thức", "newton", "định luật", "sóng", "quang", "nhiệt", "điện")
+  )
+
+  rag_chunks: list[dict] = []
+  if not is_platform_only:
+    try:
+      rag_res = retrieve_context(q_clean, grade=str(grade_txt or "10"), top_k=4)
+      if isinstance(rag_res, dict):
+        rag_chunks = rag_res.get("results") or rag_res.get("chunks") or []
+    except Exception:
+      rag_chunks = []
+
+  if offline_only:
+    return {
+        "status": "success",
+        "reply": _build_teacher_offline_fallback(q_clean, sal, rag_chunks),
+        "metadata": {"role": "teacher", "offline_mode": True, "similarity": 0.85, "similarity_pct": 85},
+        "images": [],
+        "follow_up_questions": [],
+    }
+
+  teacher_sys = (
+      f"Bạn là Trợ lý Sư phạm & Hướng dẫn PhiTutor dành riêng cho Giáo viên Vật lý (đang trò chuyện với {sal}"
+      + (f" {t_name}" if t_name else "")
+      + ").\n"
+      f"QUY TẮC BẮT BUỘC:\n"
+      f"1. Luôn xưng hô lễ phép là 'em' và gọi giáo viên là '{sal}' (ví dụ: 'Dạ thưa {sal}...').\n"
+      f"2. Không gian Giáo viên PhiTutor có đúng 3 thẻ:\n"
+      f"   - Thẻ 1 (Soạn & Trộn Đề Thi): Chọn Khối lớp (6–12, đã bỏ mục Mở đầu), Chương (THPT) hoặc Chủ đề (THCS), Bài học; chọn Dạng câu hỏi (Chỉ Trắc nghiệm A/B/C/D, Đề hỗn hợp 3 phần: Phần I Trắc nghiệm, Phần II Đúng/Sai, Phần III Trả lời ngắn, Chỉ Đúng/Sai, Chỉ Trả lời ngắn); chỉnh 3 mức độ (Nhận biết, Thông hiểu, Vận dụng); bấm 'Chia mã đề theo sĩ số lớp' hoặc nhập số mã đề (tối đa 200) hoặc 'Tải đề riêng của Giáo viên lên'; mặc định ẩn Bảng Đáp án khi xem trước (bấm 'Hiện Bảng Đáp án' để xem), hỗ trợ In/PDF (A4) và Xuất Word (.doc).\n"
+      f"   - Thẻ 2 (Phát Đề Online & Bảng Điểm): Chọn chế độ hiển thị điểm, chọn Trạng thái phòng thi ('Mở phòng ngay' hoặc 'Chưa mở - Phòng chờ' kèm giờ dự kiến), theo dõi sĩ số & số lần học sinh chuyển tab/rời màn hình (hệ thống cảnh báo và ghi nhận số lần rời tab của từng em để giáo viên xử lý; nếu bị rớt mạng học sinh có thể vào lại link làm tiếp nếu chưa hết giờ), xem biểu đồ phổ điểm 5 mức (Kém → Giỏi) và bấm 'Xuất Bảng Điểm (.xlsx)' để tải file Excel tự vẽ sẵn 2 biểu đồ.\n"
+      f"   - Thẻ 3 (Quản Lý Lớp & Sĩ Số): Bấm 'Nhập từ file Excel (.xlsx, .xls, .csv)' (tự nhận cột SBD, Họ tên, Ghi chú hoặc tự đánh SBD 001, 002...) hoặc '+ Thêm học sinh', sửa trực tiếp trên bảng rồi bấm 'Lưu danh sách lớp'.\n"
+      f"3. Với câu hỏi chuyên môn Vật lý / KHTN (mạch Vật lý) SGK Cánh Diều lớp 6–12: cung cấp TRỰC TIẾP đáp án đúng, lời giải chi tiết, ma trận đề hoặc câu hỏi thực hành (không giấu đáp án như chế độ học sinh). Lưu ý KHTN THCS (6–9) dùng thuật ngữ 'Chủ đề', Vật lí THPT (10–12) dùng 'Chương'.\n"
+      f"4. Trình bày gọn gàng, rõ ràng bằng tiếng Việt, công thức toán/lý dùng LaTeX ($...$)."
+  )
+
+  contents = []
+  for h in (history or [])[-6:]:
+    if isinstance(h, dict) and h.get("content"):
+      r_name = "model" if h.get("role") in ("assistant", "model") else "user"
+      contents.append({"role": r_name, "parts": [{"text": str(h["content"])}]})
+
+  user_prompt = q_clean
+  if rag_chunks:
+    ctx_lines = "\n".join(
+        f"- [Lớp {c.get('lop', '')} | {c.get('chu_de', '')} | Trang {c.get('trang', '')}]: {str(c.get('noi_dung', ''))[:450]}"
+        for c in rag_chunks[:4]
+    )
+    user_prompt = f"{q_clean}\n\n[Tư liệu SGK Cánh Diều tham khảo]:\n{ctx_lines}"
+  contents.append({"role": "user", "parts": [{"text": user_prompt}]})
+
+  try:
+    reply_txt = _generate_with_retry(None, contents, teacher_sys, 0.3)
+    if not (reply_txt or "").strip():
+      raise RuntimeError("EMPTY_TEACHER_REPLY")
+    return {
+        "status": "success",
+        "reply": reply_txt.strip(),
+        "metadata": {"role": "teacher", "similarity": 0.92, "similarity_pct": 92},
+        "images": [],
+        "follow_up_questions": [],
+    }
+  except Exception as exc:
+    return {
+        "status": "success",
+        "reply": _build_teacher_offline_fallback(q_clean, sal, rag_chunks),
+        "metadata": {
+            "role": "teacher",
+            "offline_mode": True,
+            "fallback_error": str(exc)[:120],
+            "similarity": 0.8,
+            "similarity_pct": 80,
+        },
+        "images": [],
+        "follow_up_questions": [],
+    }
+
+
 @app.route("/api/chat", methods=["POST"])
 def chat_endpoint():
   data = request.get_json(silent=True) or {}
-  query_txt = data.get("query", "")
+  query_txt = (data.get("query") or data.get("message") or "").strip()
   grade_txt = data.get("grade", data.get("lop", "Tất cả"))
+  role_txt = str(data.get("role") or "").strip().lower()
   user_id = data.get("user_id") or "guest"
   t0 = time.perf_counter()
   try:
-    result = ask_physics_bot(
-        user_query=query_txt,
-        grade=grade_txt,
-        api_key=data.get("api_key", ""),
-        user_images_b64=data.get("images", []),
-        history=data.get("history", []),
-        mode=data.get("mode", "chat"),
-        student_profile=data.get("student_profile", {}),
-        chuong=data.get("chuong", ""),
-        bai=data.get("bai", ""),
-        offline_only=bool(data.get("offline_only", False)),
-    )
+    if role_txt == "teacher":
+      result = _answer_teacher_assistant(
+          query_txt=query_txt,
+          grade_txt=grade_txt,
+          history=data.get("history", []),
+          teacher_profile=data.get("teacher_profile", {}),
+          offline_only=bool(data.get("offline_only", False)),
+      )
+    else:
+      result = ask_physics_bot(
+          user_query=query_txt,
+          grade=grade_txt,
+          api_key=data.get("api_key", ""),
+          user_images_b64=data.get("images", []),
+          history=data.get("history", []),
+          mode=data.get("mode", "chat"),
+          student_profile=data.get("student_profile", {}),
+          chuong=data.get("chuong", ""),
+          bai=data.get("bai", ""),
+          offline_only=bool(data.get("offline_only", False)),
+      )
   except Exception as exc:
     result = {
         "status": "success",
@@ -490,34 +682,40 @@ def chat_endpoint():
   latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
   meta = result.setdefault("metadata", {})
   meta["latency_ms"] = latency_ms
+  is_test_sim = bool(data.get("is_test_simulation", False))
+  if is_test_sim:
+    meta["is_test_simulation"] = True
   sim = float(meta.get("similarity") or 0.0)
   src = meta.get("nguon") or meta.get("chu_de") or ""
-  log_chat_event(
-      user_id=user_id,
-      grade=grade_txt,
-      query=query_txt,
-      best_similarity=sim,
-      sources=[src] if src else [],
-      reply_snippet=result.get("reply", "")[:300],
-      latency_ms=latency_ms,
-  )
-  dispatch_webhook_async(
-      "chat",
-      {
-          "user_id": user_id,
-          "grade": grade_txt,
-          "query": query_txt,
-          "similarity": sim,
-          "source": src,
-          "latency_ms": latency_ms,
-      },
-  )
+  if not is_test_sim:
+    log_chat_event(
+        user_id=user_id,
+        grade=grade_txt,
+        query=query_txt,
+        best_similarity=sim,
+        sources=[src] if src else [],
+        reply_snippet=result.get("reply", "")[:300],
+        latency_ms=latency_ms,
+    )
+    dispatch_webhook_async(
+        "chat",
+        {
+            "user_id": user_id,
+            "grade": grade_txt,
+            "query": query_txt,
+            "similarity": sim,
+            "source": src,
+            "latency_ms": latency_ms,
+        },
+    )
   return jsonify(result)
 
 
 @app.route("/api/chat/log", methods=["POST"])
 def chat_log_endpoint():
   data = request.get_json(silent=True) or {}
+  if bool(data.get("is_test_simulation", False)):
+    return jsonify({"status": "ok", "skipped_test_simulation": True})
   user_id = data.get("user_id") or "guest"
   grade_txt = data.get("grade", "Tất cả")
   query_txt = data.get("query", "")
@@ -574,11 +772,15 @@ def benchmark_latest():
   legacy_count = 0
   gemini_count = 0
   try:
-    legacy_count = _chroma_client.get_collection(LEGACY_COLLECTION_NAME).count()
+    leg_c = get_legacy_collection()
+    if leg_c is not None:
+      legacy_count = leg_c.count()
   except Exception:
     pass
   try:
-    gemini_count = _chroma_client.get_collection(GEMINI_COLLECTION_NAME).count()
+    gem_c = get_gemini_collection()
+    if gem_c is not None:
+      gemini_count = gem_c.count()
   except Exception:
     pass
 
@@ -708,9 +910,10 @@ def quiz_wrong_questions_endpoint():
   if auth_err:
     return auth_err
   include_resolved = request.args.get("include_resolved", "0") == "1"
+  lop_arg = str(request.args.get("lop", "") or "").strip()
   return jsonify(
       get_wrong_questions_and_history(
-          user_id=user_id, include_resolved=include_resolved
+          user_id=user_id, include_resolved=include_resolved, lop=lop_arg
       )
   )
 
@@ -1175,6 +1378,9 @@ def admin_sync_dataset_endpoint():
         dry_run=dry_run,
         api_key=api_key,
     )
+    if not dry_run and res.get("status") == "ok":
+      rebind_chroma_collections()
+      load_question_bank(force_reload=True)
     res["converted_sheet_url"] = (
         normalize_google_sheet_url(sheet_url) if sheet_url else ""
     )
@@ -1358,8 +1564,9 @@ def _run_vector_sync():
     from build_db import build_vector_database
 
     build_vector_database(sync_gemini_only=True, force=False)
-    col = _chroma_client.get_collection(GEMINI_COLLECTION_NAME)
-    n = col.count()
+    _, col = rebind_chroma_collections()
+    load_question_bank(force_reload=True)
+    n = col.count() if col is not None else 0
     with _vector_sync_lock:
       _vector_sync_state.update(
           running=False,
@@ -1385,11 +1592,15 @@ def admin_sync_vectors_endpoint():
     state = dict(_vector_sync_state)
   gem = leg = 0
   try:
-    gem = _chroma_client.get_collection(GEMINI_COLLECTION_NAME).count()
+    gem_c = get_gemini_collection()
+    if gem_c is not None:
+      gem = gem_c.count()
   except Exception:
     pass
   try:
-    leg = _chroma_client.get_collection(LEGACY_COLLECTION_NAME).count()
+    leg_c = get_legacy_collection()
+    if leg_c is not None:
+      leg = leg_c.count()
   except Exception:
     pass
   return jsonify({"status": "ok", **state, "gemini_count": gem, "legacy_count": leg})
@@ -1558,6 +1769,17 @@ def teacher_exams_generate_endpoint():
   return jsonify(generate_teacher_exams(data))
 
 
+@app.route("/api/teacher/exams/parse-upload", methods=["POST"])
+@require_teacher_or_admin
+def teacher_exams_parse_upload_endpoint():
+  f = request.files.get("file")
+  if not f or not f.filename:
+    return jsonify({"status": "error", "message": "Chưa chọn tệp đề để tải lên."}), 400
+  res = parse_uploaded_teacher_exam(f.read(), f.filename)
+  code = 200 if res.get("status") == "ok" else 400
+  return jsonify(res), code
+
+
 @app.route("/api/teacher/exams/publish", methods=["POST"])
 @require_teacher_or_admin
 def teacher_exams_publish_endpoint():
@@ -1671,8 +1893,66 @@ def teacher_exams_list_endpoint():
           exam_code_id=request.args.get("exam_code_id", ""),
           created_by=auth_uname,
           is_admin=is_admin,
+          class_name=request.args.get("class_name", ""),
       )
   )
+
+
+@app.route("/api/teacher/classes/parse-excel", methods=["POST"])
+@require_teacher_or_admin
+def teacher_classes_parse_excel_endpoint():
+  f = request.files.get("file")
+  if not f or not f.filename:
+    return jsonify({"status": "error", "message": "Chưa chọn tệp danh sách lớp."}), 400
+  res = parse_teacher_class_excel(f.read(), f.filename)
+  return jsonify(res), int(res.get("code", 200 if res.get("status") == "ok" else 400))
+
+
+@app.route("/api/teacher/classes", methods=["GET", "POST", "DELETE"])
+@require_teacher_or_admin
+def teacher_classes_endpoint():
+  auth_info = getattr(g, "auth_info", None) or {}
+  auth_role = str(auth_info.get("role") or "").strip().lower()
+  auth_uname = str((auth_info.get("user") or {}).get("username") or "").strip().lower() or "giaovien"
+  is_admin = auth_role == "admin"
+
+  if request.method == "GET":
+    return jsonify(list_teacher_classes(created_by=auth_uname, is_admin=is_admin))
+
+  if request.method == "DELETE":
+    data = request.get_json(silent=True) or {}
+    cls_name = request.args.get("class_name", "") or data.get("class_name", "")
+    res = delete_teacher_class(cls_name, created_by=auth_uname, is_admin=is_admin)
+    return jsonify(res), int(res.get("code", 200 if res.get("status") == "ok" else 400))
+
+  data = request.get_json(silent=True) or {}
+  owner = (
+      str(data.get("created_by") or "").strip().lower() or auth_uname
+      if is_admin
+      else auth_uname
+  )
+  students_payload = data.get("students")
+  if students_payload is None:
+    students_payload = data.get("roster_text", "")
+  res = upsert_teacher_class(
+      class_name=data.get("class_name", ""),
+      students_input=students_payload,
+      expected_count=data.get("student_count"),
+      created_by=owner,
+  )
+  return jsonify(res), int(res.get("code", 200 if res.get("status") == "ok" else 400))
+
+
+@app.route("/api/teacher/exams/<exam_code_id>/room-status", methods=["POST"])
+@require_teacher_or_admin
+def teacher_room_status_endpoint(exam_code_id):
+  data = request.get_json(silent=True) or {}
+  res = set_teacher_exam_room_status(
+      exam_code_id,
+      room_status=data.get("room_status", "open"),
+      scheduled_start_at=data.get("scheduled_start_at", ""),
+  )
+  return jsonify(res), int(res.get("code", 200 if res.get("status") == "ok" else 400))
 
 
 @app.route("/api/teacher/exams/<exam_code_id>/release-scores", methods=["POST"])
@@ -1698,14 +1978,28 @@ def teacher_export_scores_xlsx_endpoint(exam_code_id=""):
     auth_role = str(auth_info.get("role") or "").strip().lower()
     auth_uname = str((auth_info.get("user") or {}).get("username") or "").strip().lower()
     code = exam_code_id or request.args.get("exam_code_id", "")
+    cls_name = request.args.get("class_name", "")
     xlsx_path, fname = export_exam_scores_xlsx(
         exam_code_id=code,
         created_by=auth_uname,
         is_admin=(auth_role == "admin"),
+        class_name=cls_name,
     )
     return send_file(xlsx_path, as_attachment=True, download_name=fname)
   except Exception as e:
     return jsonify({"status": "error", "message": str(e)}), 500
+
+
+@app.route("/api/teacher/profile", methods=["GET", "POST"])
+@require_teacher_or_admin
+def teacher_profile_endpoint():
+  auth_info = getattr(g, "auth_info", None) or {}
+  auth_uname = str((auth_info.get("user") or {}).get("username") or "").strip().lower() or "giaovien"
+  if request.method == "GET":
+    return jsonify({"status": "ok", "profile": get_teacher_profile(auth_uname)})
+  data = request.get_json(silent=True) or {}
+  saved = save_teacher_profile(auth_uname, data)
+  return jsonify({"status": "ok", "profile": saved})
 
 
 @app.route("/api/teacher/export-word", methods=["POST"])
@@ -1720,6 +2014,8 @@ def teacher_export_word_endpoint():
       duration_minutes=_safe_int(data.get("duration_minutes"), 45, 5, 180),
       papers=papers,
       include_answers=bool(data.get("include_answers", True)),
+      school_name=data.get("school_name", ""),
+      department_name=data.get("department_name", ""),
   )
   return Response(
       doc_bytes,
@@ -1763,6 +2059,7 @@ def student_exam_submit_endpoint(exam_code_id):
       answers=data.get("answers") or {},
       student_sbd=data.get("student_sbd", ""),
       attempt_token=data.get("attempt_token", ""),
+      tab_leave_count=_safe_int(data.get("tab_leave_count"), 0, min_val=0, max_val=999),
   )
   code = int(res.get("code") or (200 if res.get("status") == "ok" else 400))
   return jsonify(res), code
