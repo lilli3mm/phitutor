@@ -53,7 +53,7 @@ Khi một yêu cầu chạm nhiều tầng hệ thống, bắt buộc triển kh
   ```bash
   python -u verify_system_gates.py
   ```
-  và đạt đủ **14/14 cổng (`ALL 14 GATES PASSED`)** (dùng thêm `--live-llm` khi cần đối chiếu trực tiếp phản hồi Gemini thật).
+  và đạt đủ **15/15 cổng (`ALL 15 GATES PASSED`)** (dùng thêm `--live-llm` khi cần đối chiếu trực tiếp phản hồi Gemini thật).
 - Xác nhận thực tế luồng người dùng trực tiếp trên trình duyệt (cổng `8000`, Chrome DevTools), đối chiếu với [FEATURE_MAP.md](file:///c:/Users/maita/OneDrive/File/DuAn_VatLy_RAG/phitutor/FEATURE_MAP.md) và `.agent/skills/skill-qa-barem.md`.
 
 ---
