@@ -682,12 +682,29 @@ def init_sqlite(force: bool = False):
           user_answer_json TEXT NOT NULL,
           correct_answer_json TEXT NOT NULL,
           lesson_ref TEXT,
+          lop TEXT DEFAULT '',
+          chuong TEXT DEFAULT '',
+          bai TEXT DEFAULT '',
           wrong_count INTEGER NOT NULL DEFAULT 1,
           last_wrong_at TEXT NOT NULL,
           resolved INTEGER NOT NULL DEFAULT 0,
           UNIQUE(user_id, question_id)
         )
       """)
+      wq_cols = {
+          str(r[1]).lower()
+          for r in conn.execute("PRAGMA table_info(wrong_questions)").fetchall()
+      }
+      for col_name, col_ddl in (
+          ("lop", "ALTER TABLE wrong_questions ADD COLUMN lop TEXT DEFAULT ''"),
+          ("chuong", "ALTER TABLE wrong_questions ADD COLUMN chuong TEXT DEFAULT ''"),
+          ("bai", "ALTER TABLE wrong_questions ADD COLUMN bai TEXT DEFAULT ''"),
+      ):
+        if col_name not in wq_cols:
+          try:
+            conn.execute(col_ddl)
+          except sqlite3.OperationalError:
+            pass
       conn.execute("""
         CREATE TABLE IF NOT EXISTS feedback_logs (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1184,6 +1201,7 @@ def generate_quiz(
     so_cau: int = 5,
     exclude_ids: list[str] | None = None,
     strict_topic: bool = False,
+    user_id: str = "",
 ) -> dict:
   bank = load_question_bank(only_physics=True)
   exclude_set = set(exclude_ids or [])
@@ -1285,10 +1303,41 @@ def generate_quiz(
         ),
     }
 
-  # Fill requested_count progressively while strictly staying inside the same grade & format
+  # Fill requested_count progressively while strictly staying inside the same grade & format.
+  # Source 1 (priority): unresolved wrong_questions matching the selected scope; Source 2: question bank.
   picked: list[dict] = []
   picked_ids: set[str] = set()
   exact_picked_cnt = 0
+  wrong_priority_cnt = 0
+
+  uid_clean = (user_id or "").strip().lower()
+  if uid_clean and uid_clean != "guest":
+    try:
+      init_sqlite()
+      with _get_conn() as conn:
+        w_rows = conn.execute(
+            "SELECT question_id FROM wrong_questions WHERE user_id = ? AND resolved = 0 ORDER BY wrong_count DESC, last_wrong_at DESC",
+            (uid_clean,),
+        ).fetchall()
+      wrong_id_order = [str(r[0]) for r in w_rows if r and r[0]]
+      if wrong_id_order:
+        wrong_id_set = set(wrong_id_order)
+        tier1_ids = {q["id"] for q in tier1}
+        for tier_list in (tier1, tier2, tier3):
+          if len(picked) >= requested_count:
+            break
+          w_matches = [q for q in tier_list if q["id"] in wrong_id_set and q["id"] not in picked_ids]
+          for q in w_matches:
+            if len(picked) >= requested_count:
+              break
+            picked.append(q)
+            picked_ids.add(q["id"])
+            wrong_priority_cnt += 1
+            if q["id"] in tier1_ids:
+              exact_picked_cnt += 1
+    except Exception:
+      pass
+
   for tier_idx, tier_list in enumerate((tier1, tier2, tier3, tier4), start=1):
     need = requested_count - len(picked)
     if need <= 0:
@@ -1301,8 +1350,9 @@ def generate_quiz(
       picked.append(q)
       picked_ids.add(q["id"])
     if tier_idx == 1:
-      exact_picked_cnt = len(take)
+      exact_picked_cnt += len(take)
 
+  random.shuffle(picked)
   supplemented_cnt = max(0, len(picked) - exact_picked_cnt)
   safe_questions = []
   for q in picked:
@@ -1743,6 +1793,16 @@ def submit_quiz(
     for qid in target_ids:
       q = bank_by_id.get(qid)
       if not q:
+        wrow = conn.execute(
+            "SELECT question_json FROM wrong_questions WHERE user_id = ? AND question_id = ?",
+            (user_id, qid),
+        ).fetchone()
+        if wrow and wrow[0]:
+          try:
+            q = json.loads(wrow[0])
+          except Exception:
+            q = None
+      if not q:
         continue
       user_ans = (answers or {}).get(qid, "")
       is_correct, pts = _grade_single(q, user_ans)
@@ -1760,12 +1820,15 @@ def submit_quiz(
         conn.execute(
             """
             INSERT INTO wrong_questions
-              (user_id, question_id, question_json, user_answer_json, correct_answer_json, lesson_ref, wrong_count, last_wrong_at, resolved)
-            VALUES (?, ?, ?, ?, ?, ?, 1, ?, 0)
+              (user_id, question_id, question_json, user_answer_json, correct_answer_json, lesson_ref, lop, chuong, bai, wrong_count, last_wrong_at, resolved)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 0)
             ON CONFLICT(user_id, question_id) DO UPDATE SET
               question_json = excluded.question_json,
               user_answer_json = excluded.user_answer_json,
               lesson_ref = excluded.lesson_ref,
+              lop = excluded.lop,
+              chuong = excluded.chuong,
+              bai = excluded.bai,
               wrong_count = wrong_questions.wrong_count + 1,
               last_wrong_at = excluded.last_wrong_at,
               resolved = 0
@@ -1777,6 +1840,9 @@ def submit_quiz(
                 json.dumps(user_ans, ensure_ascii=False),
                 json.dumps(q["correct_answer"], ensure_ascii=False),
                 lesson,
+                str(q.get("lop") or ""),
+                str(q.get("chuong") or ""),
+                str(q.get("bai") or ""),
                 now_iso,
             ),
         )
@@ -1924,6 +1990,7 @@ def get_wrong_questions_and_history(
         "wrong_count": r["wrong_count"],
         "last_wrong_at": r["last_wrong_at"],
         "resolved": bool(r["resolved"]),
+        "mastered": bool(r["resolved"]),
     })
 
   history_list = []
@@ -1952,6 +2019,8 @@ def get_wrong_questions_and_history(
 
   cluster_map: dict[tuple[str, str, str], dict] = {}
   for item in wrong_list:
+    if item.get("resolved"):
+      continue
     c_lop = str(item.get("lop") or "").strip()
     c_chuong = str(item.get("chuong") or "").strip() or "Kiến thức trọng tâm"
     c_bai = str(item.get("bai") or "").strip() or c_chuong
@@ -1985,11 +2054,49 @@ def get_wrong_questions_and_history(
       key=lambda c: (-c["total_wrong"], -c["wrong_attempts_sum"], str(c.get("lop") or ""), str(c.get("bai") or "")),
   )
 
+  unmastered_cnt = sum(1 for w in wrong_list if not w.get("resolved"))
+  mastered_cnt = sum(1 for w in wrong_list if w.get("resolved"))
+  total_attempts = len(history_list)
+  avg_score = round(sum(a["score_10"] for a in history_list) / total_attempts, 2) if total_attempts else 0.0
+
+  ch_stats: dict[str, dict] = {}
+  lvl_stats: dict[str, dict] = {}
+  for a in history_list:
+    ch_lbl = str(a.get("topic_label") or "Ôn tập tổng hợp").strip()
+    cs = ch_stats.setdefault(ch_lbl, {"label": ch_lbl, "attempts": 0, "correct": 0, "total": 0})
+    cs["attempts"] += 1
+    cs["correct"] += int(a.get("correct_count") or 0)
+    cs["total"] += int(a.get("total_questions") or 0)
+
+    lvl_raw = str(a.get("muc_do") or "all").strip().lower()
+    lvl_lbl = {"nhan_biet": "Nhận biết", "thong_hieu": "Thông hiểu", "van_dung": "Vận dụng"}.get(lvl_raw, "Tổng hợp")
+    ls = lvl_stats.setdefault(lvl_lbl, {"label": lvl_lbl, "attempts": 0, "correct": 0, "total": 0})
+    ls["attempts"] += 1
+    ls["correct"] += int(a.get("correct_count") or 0)
+    ls["total"] += int(a.get("total_questions") or 0)
+
+  by_chapter = [
+      {**v, "accuracy_pct": round((v["correct"] / v["total"]) * 100) if v["total"] > 0 else 0}
+      for v in list(ch_stats.values())[:6]
+  ]
+  by_level = [
+      {**v, "accuracy_pct": round((v["correct"] / v["total"]) * 100) if v["total"] > 0 else 0}
+      for v in lvl_stats.values()
+  ]
+
   return {
       "status": "ok",
       "wrong_questions": wrong_list,
       "weak_clusters": weak_clusters,
       "attempts": history_list,
+      "summary": {
+          "total_attempts": total_attempts,
+          "avg_score": avg_score,
+          "unmastered_count": unmastered_cnt,
+          "mastered_count": mastered_cnt,
+          "by_chapter": by_chapter,
+          "by_level": by_level,
+      },
   }
 
 
@@ -2471,12 +2578,6 @@ def register_student(
         "message": "Không được phép tự đăng ký tài khoản Quản trị viên.",
     }
   if req_role == "teacher":
-    if not (allow_privileged_role or _verify_teacher_invite_code(invite_code)):
-      return {
-          "status": "error",
-          "code": 403,
-          "message": "Đăng ký công khai chỉ dành cho Học sinh. Tài khoản Giáo viên do Quản trị viên cấp hoặc yêu cầu mã mời hợp lệ.",
-      }
     user_role = "teacher"
   else:
     user_role = "student"

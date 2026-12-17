@@ -1,0 +1,74 @@
+{
+  "version": "1.0",
+  "description": "Thước đo phân loại 3 mức độ nhận thức và 3 năng lực Vật lí (không chứa nội dung bài học trường ngoài)",
+  "levels": {
+    "nhan_biet": {
+      "label": "Nhận biết",
+      "short": "NB",
+      "estimated_minutes_p1": 1.0,
+      "verbs": [
+        "nêu",
+        "kể tên",
+        "phát biểu",
+        "định nghĩa",
+        "chỉ ra",
+        "nhận biết",
+        "gọi tên",
+        "liệt kê",
+        "xác định đơn vị",
+        "đọc số liệu"
+      ],
+      "criteria": "Nhớ công thức, định luật, đơn vị đo SI hoặc đọc trực tiếp 1 số liệu trên hình vẽ, bảng biểu."
+    },
+    "thong_hieu": {
+      "label": "Thông hiểu",
+      "short": "TH",
+      "estimated_minutes_p1": 1.5,
+      "verbs": [
+        "mô tả",
+        "giải thích",
+        "so sánh",
+        "phân biệt",
+        "rút ra mối liên hệ",
+        "phác thảo đồ thị",
+        "biến đổi",
+        "suy ra",
+        "chọn biểu thức đúng"
+      ],
+      "criteria": "Biến đổi công thức 1 bước, giải thích mối quan hệ đại lượng, đọc hiểu hoặc phác thảo đồ thị."
+    },
+    "van_dung": {
+      "label": "Vận dụng",
+      "short": "VD",
+      "estimated_minutes_p1": 2.0,
+      "verbs": [
+        "tính toán",
+        "kết hợp nhiều bước",
+        "thiết kế",
+        "chọn phương án thí nghiệm",
+        "giải thích hiện tượng thực tiễn",
+        "đánh giá",
+        "đề xuất giải pháp",
+        "lập luận"
+      ],
+      "criteria": "Tính toán kết hợp nhiều bước/giai đoạn, thiết kế phương án thí nghiệm hoặc giải quyết tình huống thực tiễn mới."
+    }
+  },
+  "competencies": {
+    "NL1": {
+      "code": "NL1",
+      "name": "Nhận thức vật lí",
+      "description": "Nhận biết, mô tả, giải thích các đối tượng, khái niệm, hiện tượng, quá trình và định luật vật lí."
+    },
+    "NL2": {
+      "code": "NL2",
+      "name": "Tìm hiểu thế giới tự nhiên dưới góc nhìn vật lí",
+      "description": "Đề xuất vấn đề, đặt giả thuyết, thiết kế phương án thí nghiệm, thu thập và xử lí số liệu thực nghiệm."
+    },
+    "NL3": {
+      "code": "NL3",
+      "name": "Vận dụng kiến thức, kĩ năng vào thực tiễn",
+      "description": "Vận dụng kiến thức vật lí để giải thích hiện tượng thực tế, tính toán kỹ thuật và đề xuất giải pháp."
+    }
+  }
+}

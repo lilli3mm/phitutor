@@ -1,0 +1,108 @@
+{
+  "version": "1.0",
+  "description": "Khuôn cấu trúc đề kiểm tra chuẩn (chỉ lưu tỉ lệ/số câu/điểm từng phần)",
+  "templates": [
+    {
+      "id": "kt_15p",
+      "name": "Kiểm tra 15 phút",
+      "summary": "10 câu Phần I (10,0đ) · 15 phút",
+      "duration_minutes": 15,
+      "dang_cau_hoi": "trac_nghiem",
+      "so_cau": 10,
+      "mixed_counts": {
+        "trac_nghiem": 10,
+        "dung_sai": 0,
+        "tra_loi_ngan": 0,
+        "tu_luan": 0
+      },
+      "points": {
+        "p1": 10.0,
+        "p2": 0.0,
+        "p3": 0.0,
+        "tl": 0.0
+      },
+      "level_ratios": {
+        "nhan_biet": 50,
+        "thong_hieu": 30,
+        "van_dung": 20
+      }
+    },
+    {
+      "id": "dinh_ki_cv7991",
+      "name": "Định kì chuẩn CV 7991",
+      "summary": "P1 3,0đ (12 câu) · P2 2,0đ (2 câu) · P3 2,0đ (4 câu) · TL 3,0đ · 45 phút",
+      "duration_minutes": 45,
+      "dang_cau_hoi": "mixed",
+      "so_cau": 18,
+      "mixed_counts": {
+        "trac_nghiem": 12,
+        "dung_sai": 2,
+        "tra_loi_ngan": 4,
+        "tu_luan": 0
+      },
+      "points": {
+        "p1": 3.0,
+        "p2": 2.0,
+        "p3": 2.0,
+        "tl": 3.0
+      },
+      "level_ratios": {
+        "nhan_biet": 40,
+        "thong_hieu": 30,
+        "van_dung": 30
+      },
+      "note": "Phần Tự luận (3,0đ) giáo viên bổ sung hoặc ghép thêm ngoài ma trận trắc nghiệm."
+    },
+    {
+      "id": "dinh_ki_thpt_tu_luan",
+      "name": "Định kì THPT kiểu tự luận",
+      "summary": "P1 20 câu (5,0đ) · P2 2 câu (2,0đ) · TL 3 câu (3,0đ) · 45 phút",
+      "duration_minutes": 45,
+      "dang_cau_hoi": "mixed",
+      "so_cau": 22,
+      "mixed_counts": {
+        "trac_nghiem": 20,
+        "dung_sai": 2,
+        "tra_loi_ngan": 0,
+        "tu_luan": 3
+      },
+      "points": {
+        "p1": 5.0,
+        "p2": 2.0,
+        "p3": 0.0,
+        "tl": 3.0
+      },
+      "level_ratios": {
+        "nhan_biet": 40,
+        "thong_hieu": 30,
+        "van_dung": 30
+      },
+      "note": "Gồm 22 câu trắc nghiệm (P1 + P2) và phần Tự luận (3 câu – 3,0đ)."
+    },
+    {
+      "id": "tot_nghiep_qd764",
+      "name": "Chuẩn tốt nghiệp THPT QĐ 764",
+      "summary": "18 câu P1 · 4 câu P2 · 6 câu P3 · 50 phút",
+      "duration_minutes": 50,
+      "dang_cau_hoi": "mixed",
+      "so_cau": 28,
+      "mixed_counts": {
+        "trac_nghiem": 18,
+        "dung_sai": 4,
+        "tra_loi_ngan": 6,
+        "tu_luan": 0
+      },
+      "points": {
+        "p1": 4.5,
+        "p2": 4.0,
+        "p3": 1.5,
+        "tl": 0.0
+      },
+      "level_ratios": {
+        "nhan_biet": 40,
+        "thong_hieu": 30,
+        "van_dung": 30
+      }
+    }
+  ]
+}

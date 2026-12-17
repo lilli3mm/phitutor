@@ -1,4 +1,5 @@
 from functools import wraps
+import io
 import json
 import os
 import socket
@@ -6,13 +7,6 @@ import threading
 import time
 from flask import Flask, Response, g, jsonify, request, send_file, send_from_directory
 from flask_cors import CORS
-from eval_benchmark import (
-    JUDGE_FALLBACK_MODELS,
-    LATEST_SUMMARY_PATH,
-    REPORT_XLSX_PATH,
-    evaluate_chat_with_independent_judge,
-    run_evaluation,
-)
 from admin_data_service import (
     clear_chat_logs,
     export_chat_logs_csv,
@@ -84,27 +78,52 @@ from rag_engine import (
 )
 from teacher_service import (
     build_exam_word_doc_bytes,
+    check_teacher_pool_capacity,
     delete_teacher_class,
     export_exam_scores_xlsx,
+    audit_teacher_exam,
+    generate_ai_draft_question,
+    generate_backup_batch_exam,
     generate_teacher_exams,
     get_published_exam,
     get_published_exam_attempt_result,
     get_teacher_profile,
+    list_teacher_batches,
     list_teacher_classes,
     list_teacher_exams_and_submissions,
+    load_cognitive_rubric,
+    load_exam_templates,
     parse_teacher_class_excel,
     parse_uploaded_teacher_exam,
     publish_teacher_exam,
+    record_exam_client_event,
     release_exam_scores,
+    reopen_teacher_batch,
     save_teacher_profile,
     set_teacher_exam_room_status,
     start_published_exam_attempt,
     submit_published_exam,
+    teacher_room_attempt_action,
     upsert_teacher_class,
 )
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATASET_PATH = os.path.join(BASE_DIR, "mmkg_dataset.json")
+EXPORTS_DIR = os.path.join(BASE_DIR, "storage", "exports")
+REPORT_XLSX_PATH = os.path.join(EXPORTS_DIR, "evaluation_report.xlsx")
+LATEST_SUMMARY_PATH = os.path.join(EXPORTS_DIR, "latest_eval_summary.json")
+DEFAULT_JUDGE_FALLBACK_MODELS = [
+    "qwen/qwen3.6-27b",
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3.1-flash-lite",
+]
+
+
+def _get_eval_benchmark():
+  import eval_benchmark as _eb
+  return _eb
 
 app = Flask(__name__, static_folder=BASE_DIR)
 CORS(app, resources={r"/*": {"origins": "*"}})
@@ -406,17 +425,19 @@ def api_textbooks_page_image():
 
 @app.route("/api/judge/evaluate", methods=["POST"])
 def api_judge_evaluate():
+  eb = _get_eval_benchmark()
+  judge_fallbacks = list(getattr(eb, "JUDGE_FALLBACK_MODELS", DEFAULT_JUDGE_FALLBACK_MODELS))
   data = request.get_json(silent=True) or {}
   primary = str(data.get("judge_model", "") or "").strip()
   fallback_chain: list[str] = []
-  for m in [primary, *JUDGE_FALLBACK_MODELS]:
+  for m in [primary, *judge_fallbacks]:
     if m and m not in fallback_chain:
       fallback_chain.append(m)
 
   last_res: dict | None = None
   for cand_model in fallback_chain:
     try:
-      res = evaluate_chat_with_independent_judge(
+      res = eb.evaluate_chat_with_independent_judge(
           query=data.get("query", ""),
           sgk_context=data.get("sgk_context", ""),
           bot_reply=data.get("bot_reply", ""),
@@ -440,7 +461,7 @@ def api_judge_evaluate():
       continue
   return jsonify(last_res or {
       "status": "unavailable",
-      "judge_model": primary or JUDGE_FALLBACK_MODELS[0],
+      "judge_model": primary or judge_fallbacks[0],
       "sgk_adherence": None,
       "requirement_fit": None,
       "image_match": None,
@@ -819,7 +840,8 @@ def benchmark_run():
   if mode not in ("retrieval_only", "full"):
     mode = "full"
   try:
-    res = run_evaluation(
+    eb = _get_eval_benchmark()
+    res = eb.run_evaluation(
         limit=limit,
         mode=mode,
         gemini_api_key=data.get("api_key", ""),
@@ -863,6 +885,14 @@ def prompt_samples_endpoint():
 @app.route("/api/quiz/generate", methods=["POST"])
 def quiz_generate_endpoint():
   data = request.get_json(silent=True) or {}
+  auth_info = _resolve_request_auth()
+  auth_user = (auth_info or {}).get("user") or {}
+  uid = str(
+      auth_user.get("email")
+      or auth_user.get("username")
+      or data.get("user_id")
+      or ""
+  ).strip().lower()
   res = generate_quiz(
       lop=data.get("lop", ""),
       chuong=data.get("chuong", ""),
@@ -871,6 +901,7 @@ def quiz_generate_endpoint():
       dang_cau_hoi=data.get("dang_cau_hoi", "trac_nghiem"),
       so_cau=_safe_int(data.get("so_cau"), 5, min_val=1, max_val=30),
       exclude_ids=data.get("exclude_ids") or [],
+      user_id=uid,
   )
   return jsonify(res)
 
@@ -1676,7 +1707,7 @@ def admin_models_endpoint():
               "role": "Mô hình Kiểm định (AI Judge)",
               "key": "judge_model",
               "current": cfg["judge_model"],
-              "options": list(JUDGE_FALLBACK_MODELS),
+              "options": list(DEFAULT_JUDGE_FALLBACK_MODELS),
               "rpm": "20 RPM",
               "tpm": "200,000 TPM",
               "rpd": "50–1,000 RPD",
@@ -1762,11 +1793,96 @@ def teacher_logout_endpoint():
   return jsonify(teacher_logout(token))
 
 
+@app.route("/api/teacher/exam-templates", methods=["GET"])
+@require_teacher_or_admin
+def teacher_exam_templates_endpoint():
+  return jsonify({
+      "status": "ok",
+      "templates": load_exam_templates(),
+      "rubric": load_cognitive_rubric(),
+  })
+
+
+@app.route("/api/teacher/exams/check-capacity", methods=["POST"])
+@require_teacher_or_admin
+def teacher_exams_check_capacity_endpoint():
+  data = request.get_json(silent=True) or {}
+  return jsonify(check_teacher_pool_capacity(data))
+
+
+@app.route("/api/teacher/exams/ai-draft", methods=["POST"])
+@require_teacher_or_admin
+def teacher_exams_ai_draft_endpoint():
+  data = request.get_json(silent=True) or {}
+  res = generate_ai_draft_question(data)
+  return jsonify(res), (200 if res.get("status") == "ok" else 400)
+
+
 @app.route("/api/teacher/exams/generate", methods=["POST"])
 @require_teacher_or_admin
 def teacher_exams_generate_endpoint():
   data = request.get_json(silent=True) or {}
+  auth_info = getattr(g, "auth_info", None) or {}
+  auth_uname = str((auth_info.get("user") or {}).get("username") or "").strip().lower() or "giaovien"
+  data = {**data, "teacher_id": data.get("teacher_id") or auth_uname}
   return jsonify(generate_teacher_exams(data))
+
+
+@app.route("/api/teacher/batches", methods=["GET"])
+@require_teacher_or_admin
+def teacher_batches_list_endpoint():
+  auth_info = getattr(g, "auth_info", None) or {}
+  auth_role = str(auth_info.get("role") or "").strip().lower()
+  auth_uname = str((auth_info.get("user") or {}).get("username") or "").strip().lower() or "giaovien"
+  return jsonify({
+      "status": "ok",
+      "batches": list_teacher_batches(auth_uname, is_admin=(auth_role == "admin")),
+  })
+
+
+@app.route("/api/teacher/batches/<batch_id>/reopen", methods=["POST"])
+@app.route("/api/teacher/batches/<batch_id>/reprint", methods=["POST"])
+@require_teacher_or_admin
+def teacher_batches_reopen_endpoint(batch_id):
+  auth_info = getattr(g, "auth_info", None) or {}
+  auth_role = str(auth_info.get("role") or "").strip().lower()
+  auth_uname = str((auth_info.get("user") or {}).get("username") or "").strip().lower() or "giaovien"
+  data = request.get_json(silent=True) or {}
+  res = reopen_teacher_batch(
+      batch_id=batch_id,
+      teacher_id=auth_uname,
+      is_admin=(auth_role == "admin"),
+      start_code=data.get("start_code"),
+      num_variants=data.get("num_variants"),
+  )
+  return jsonify(res), int(res.get("code", 200 if res.get("status") == "ok" else 400))
+
+
+@app.route("/api/teacher/batches/<batch_id>/backup", methods=["POST"])
+@require_teacher_or_admin
+def teacher_batches_backup_endpoint(batch_id):
+  auth_info = getattr(g, "auth_info", None) or {}
+  auth_role = str(auth_info.get("role") or "").strip().lower()
+  auth_uname = str((auth_info.get("user") or {}).get("username") or "").strip().lower() or "giaovien"
+  data = request.get_json(silent=True) or {}
+  res = generate_backup_batch_exam(
+      batch_id=batch_id,
+      teacher_id=auth_uname,
+      is_admin=(auth_role == "admin"),
+      start_code=str(data.get("start_code") or "201"),
+      num_variants=_safe_int(data.get("num_variants"), 4, 1, 200),
+      allow_overlap_fallback=bool(data.get("allow_overlap_fallback", False)),
+  )
+  return jsonify(res), int(res.get("code", 200 if res.get("status") == "ok" else 400))
+
+
+@app.route("/api/teacher/exams/audit", methods=["POST"])
+@require_teacher_or_admin
+def teacher_exams_audit_endpoint():
+  data = request.get_json(silent=True) or {}
+  papers = data.get("papers") if isinstance(data.get("papers"), list) else []
+  cfg = data.get("config") if isinstance(data.get("config"), dict) else {}
+  return jsonify({"status": "ok", "qa_audit": audit_teacher_exam(papers, cfg)})
 
 
 @app.route("/api/teacher/exams/parse-upload", methods=["POST"])
@@ -1904,8 +2020,16 @@ def teacher_classes_parse_excel_endpoint():
   f = request.files.get("file")
   if not f or not f.filename:
     return jsonify({"status": "error", "message": "Chưa chọn tệp danh sách lớp."}), 400
-  res = parse_teacher_class_excel(f.read(), f.filename)
-  return jsonify(res), int(res.get("code", 200 if res.get("status") == "ok" else 400))
+  manual_mapping = None
+  raw_map = request.form.get("manual_mapping")
+  if raw_map:
+    try:
+      manual_mapping = json.loads(raw_map)
+    except Exception:
+      manual_mapping = None
+  res = parse_teacher_class_excel(f.read(), f.filename, manual_mapping=manual_mapping)
+  default_code = 200 if res.get("status") in ("ok", "needs_mapping") else 400
+  return jsonify(res), int(res.get("code", default_code))
 
 
 @app.route("/api/teacher/classes", methods=["GET", "POST", "DELETE"])
@@ -1939,6 +2063,7 @@ def teacher_classes_endpoint():
       students_input=students_payload,
       expected_count=data.get("student_count"),
       created_by=owner,
+      mode=data.get("mode", "replace"),
   )
   return jsonify(res), int(res.get("code", 200 if res.get("status") == "ok" else 400))
 
@@ -1949,8 +2074,22 @@ def teacher_room_status_endpoint(exam_code_id):
   data = request.get_json(silent=True) or {}
   res = set_teacher_exam_room_status(
       exam_code_id,
-      room_status=data.get("room_status", "open"),
+      room_status=data.get("room_status", ""),
       scheduled_start_at=data.get("scheduled_start_at", ""),
+      add_minutes=_safe_int(data.get("add_minutes"), 0, 0, 120),
+      is_archived=data.get("is_archived"),
+  )
+  return jsonify(res), int(res.get("code", 200 if res.get("status") == "ok" else 400))
+
+
+@app.route("/api/teacher/exams/<exam_code_id>/attempt-action", methods=["POST"])
+@require_teacher_or_admin
+def teacher_room_attempt_action_endpoint(exam_code_id):
+  data = request.get_json(silent=True) or {}
+  res = teacher_room_attempt_action(
+      exam_code_id=exam_code_id,
+      submission_id=_safe_int(data.get("submission_id"), 0, 1, 999999999),
+      action=data.get("action", ""),
   )
   return jsonify(res), int(res.get("code", 200 if res.get("status") == "ok" else 400))
 
@@ -2044,6 +2183,20 @@ def student_exam_start_endpoint(exam_code_id):
       student_class=data.get("student_class", ""),
       student_sbd=data.get("student_sbd", ""),
       variant_code=data.get("variant_code", ""),
+      student_uid=data.get("student_uid", ""),
+  )
+  default_code = 200 if res.get("status") in ("ok", "waiting_approval") else 400
+  return jsonify(res), int(res.get("code", default_code))
+
+
+@app.route("/api/exam/<exam_code_id>/event", methods=["POST"])
+def student_exam_event_endpoint(exam_code_id):
+  data = request.get_json(silent=True) or {}
+  res = record_exam_client_event(
+      exam_code_id=exam_code_id,
+      attempt_token=data.get("attempt_token", ""),
+      event_type=data.get("event_type", ""),
+      draft_answers=data.get("draft_answers"),
   )
   return jsonify(res), int(res.get("code", 200 if res.get("status") == "ok" else 400))
 
@@ -2088,4 +2241,10 @@ if __name__ == "__main__":
   print(f"  Web tren may tinh : http://127.0.0.1:{port}")
   print(f"  Mo tren Android   : http://{lan_ip}:{port}")
   print("========================================================\n")
-  app.run(host="0.0.0.0", port=port, debug=flask_debug, use_reloader=use_reloader)
+  app.run(
+      host="0.0.0.0",
+      port=port,
+      debug=flask_debug,
+      use_reloader=use_reloader,
+      threaded=True,
+  )
