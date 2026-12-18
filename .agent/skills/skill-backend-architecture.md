@@ -8,7 +8,7 @@
 - **Chuẩn REST API & SQLite:**
   - Mọi endpoint `/api/*` trả JSON UTF-8 (`ensure_ascii=False`) kèm `"status"` (`"ok"` | `"error"` | `"empty"` | `"out_of_scope"`) và HTTP code chuẩn (`200`, `400`, `401`, `403`, `404`, `409`, `500`).
   - `/api/chat` đo và ghi nhận `latency_ms` thực tế vào bảng `chat_logs`.
-  - Chỉ chạy `init_sqlite()` **1 lần duy nhất** khi khởi động tiến trình (dùng `PRAGMA user_version` cho migration và `PRAGMA journal_mode=WAL`).
+  - Chỉ chạy `init_sqlite()` **1 lần duy nhất** khi khởi động tiến trình (dùng `PRAGMA user_version` cho migration và `PRAGMA journal_mode=WAL`). **Cảnh báo OneDrive:** vì SQLite chạy ở chế độ `WAL`, cần **tạm dừng đồng bộ OneDrive** khi chạy server/ghi dữ liệu để tránh khóa tệp hoặc xung đột `.sqlite3-wal`/`.sqlite3-shm`.
 - **Phân quyền 3 Vai trò (`student` / `teacher` / `admin`) & Bảo mật Auth:**
   - Băm mật khẩu bằng `PBKDF2-HMAC-SHA256` (16-byte salt, `120_000` vòng), đối chiếu qua `hmac.compare_digest`; tách session theo `auth_sessions`, `teacher_sessions`, `admin_sessions`.
   - Bắt buộc gắn `@require_admin` (`401`/`403`) cho mọi route `/api/admin/*`, `/api/benchmark/run`, `GET /api/feedback`; gắn `@require_teacher_or_admin` cho mọi route `/api/teacher/*`.

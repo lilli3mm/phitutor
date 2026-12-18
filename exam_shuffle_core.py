@@ -590,3 +590,63 @@ def scan_missing_image_position_phrases(q: dict) -> str:
   if _MISSING_IMG_PHRASE_RE.search(_norm_ascii(txt)):
     return "Câu hỏi có nhắc tới hình/bảng nhưng chưa có ảnh đính kèm."
   return ""
+
+
+def verify_exam_contract(
+    papers: list[dict],
+    expected_total: int,
+    allowed_formats: set[str] | None = None,
+    allowed_lops: set[str] | None = None,
+    question_ranges: list[dict] | None = None,
+) -> tuple[bool, list[str]]:
+  """Kiểm tra cứng 5 tiêu chí chất lượng bộ đề (không dùng AI thẩm định)."""
+  errors: list[str] = []
+  if not papers:
+    return False, ["Danh sách mã đề rỗng."]
+
+  for p in papers:
+    vcode = str(p.get("variant_code") or "?")
+    qs = p.get("questions") or []
+    raw_ak = p.get("answer_key") or {}
+    if isinstance(raw_ak, list):
+      ans_key = {int(r.get("no", i)): r.get("correct_answer") for i, r in enumerate(raw_ak, 1) if isinstance(r, dict)}
+    elif isinstance(raw_ak, dict):
+      ans_key = raw_ak
+    else:
+      ans_key = {}
+
+    if len(qs) != expected_total:
+      errors.append(f"Mã đề {vcode}: có {len(qs)}/{expected_total} câu.")
+
+    for idx, q in enumerate(qs, 1):
+      fmt = str(q.get("dang_cau_hoi") or "trac_nghiem").strip().lower()
+      if allowed_formats and fmt not in allowed_formats:
+        errors.append(f"Mã đề {vcode} câu {idx}: lọt dạng '{fmt}' ngoài danh sách cho phép.")
+
+      lop = str(q.get("lop") or "").strip()
+      if allowed_lops and lop and lop not in allowed_lops:
+        errors.append(f"Mã đề {vcode} câu {idx}: lệch khối lớp '{lop}'.")
+
+      ch_low = _norm_ascii(str(q.get("chuong") or ""))
+      if "mo dau" in ch_low:
+        errors.append(f"Mã đề {vcode} câu {idx}: chứa câu thuộc mục Mở đầu.")
+
+      if fmt == "trac_nghiem":
+        opts = q.get("options") if isinstance(q.get("options"), dict) else {}
+        corr = str(q.get("correct_answer") or "").strip().upper()
+        if corr not in opts:
+          errors.append(f"Mã đề {vcode} câu {idx}: đáp án đúng '{corr}' không khớp các phương án {list(opts.keys())}.")
+        if str(ans_key.get(idx) or ans_key.get(str(idx)) or "").strip().upper() != corr:
+          errors.append(f"Mã đề {vcode} câu {idx}: bảng đáp án lệch với correct_answer '{corr}'.")
+
+    if question_ranges:
+      for rng in question_ranges:
+        f_i = int(rng.get("start") or rng.get("from", 1))
+        t_i = int(rng.get("end") or rng.get("to", 0))
+        req_lv = normalize_level_key(str(rng.get("level") or ""))
+        for pos in range(max(1, f_i), min(len(qs), t_i) + 1):
+          q_lv = normalize_level_key(str(qs[pos - 1].get("muc_do") or ""))
+          if req_lv and q_lv != req_lv:
+            errors.append(f"Mã đề {vcode} câu {pos}: mức độ '{q_lv}' không khớp dải '{req_lv}'.")
+
+  return len(errors) == 0, errors

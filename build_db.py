@@ -165,7 +165,19 @@ def build_vector_database(
     if os.path.exists(dataset_path):
       docs_j, metas_j, ids_j = _build_legacy_from_json(dataset_path)
       if ids_j:
-        l_col = chromadb.PersistentClient(path=DB_PATH).get_or_create_collection(name=LEGACY_COLLECTION_NAME)
+        c_client = chromadb.PersistentClient(path=DB_PATH)
+        l_col = c_client.get_or_create_collection(name=LEGACY_COLLECTION_NAME)
+        # Xóa sạch bản ghi stt_* cũ để chỉ giữ đúng các nút chuẩn L*_STT* từ mmkg_dataset.json
+        old_stt = [i for i in (l_col.get(include=[]).get("ids") or []) if str(i).startswith("stt_")]
+        for i in range(0, len(old_stt), 500):
+          l_col.delete(ids=old_stt[i : i + 500])
+        try:
+          g_col_old = c_client.get_collection(name=GEMINI_COLLECTION_NAME)
+          g_stt = [i for i in (g_col_old.get(include=[]).get("ids") or []) if str(i).startswith("stt_")]
+          for i in range(0, len(g_stt), 500):
+            g_col_old.delete(ids=g_stt[i : i + 500])
+        except Exception:
+          pass
         for i in range(0, len(ids_j), 200):
           l_col.upsert(
               ids=ids_j[i : i + 200],

@@ -1,4 +1,4 @@
-"""Automated read-only verification gates for PhiTutor (17 hard PASS/FAIL gates).
+"""Automated read-only verification gates for PhiTutor (18 hard PASS/FAIL gates).
 
 Runs strictly read-only: SQLite writes are redirected to a temporary DB copy, and
 mutating/export service calls are stubbed in memory so the real database, dataset,
@@ -45,7 +45,7 @@ GRADE_GATE_MAP: dict[int, tuple[int, ...]] = {
     9: (4, 5, 6, 12, 15),
     10: (4, 6, 12, 16),
     11: (4, 12, 17),
-    12: (4, 11, 12),
+    12: (4, 11, 12, 18),
 }
 
 LATEX_CMD_RE = re.compile(
@@ -3433,7 +3433,376 @@ def check_gate_17_grade11_standardization(live_llm: bool = False) -> tuple[bool,
   return len(failures) == 0, notes
 
 
-def _parse_gate_selection(raw: str, max_gate: int = 17) -> list[int]:
+def check_gate_18_grade12_standardization_and_full_coverage(live_llm: bool = False) -> tuple[bool, list[str]]:
+  """Gate 18: Chuẩn hóa Vật lý Lớp 12 (SGK Vật lí 12 Cánh Diều) & Khép kín Toàn cấp 6–12."""
+  import subprocess
+  import app as app_mod
+  import quiz_service
+  import rag_engine
+
+  failures: list[str] = []
+  notes: list[str] = []
+  other_grade_prefix_re = re.compile(r"^L(?:6|7|8|9|10|11)-", re.IGNORECASE)
+  stt_leak_re = re.compile(r"STT\d+_[A-Za-z0-9_]+\.(?:png|jpg|jpeg)", re.IGNORECASE)
+
+  # 18a: Grade 12 PDF resolve + Physics retrieval (isoprocesses, latent heat, EM induction, radioactivity, unit conversions, real-life) & strict Grade 12 isolation
+  t_18a0 = time.perf_counter()
+  client_18a = app_mod.app.test_client()
+  r_pdf = client_18a.get("/api/textbooks/resolve?lop=12&trang=50").get_json() or {}
+  if not r_pdf.get("found") or not str(r_pdf.get("url", "")).startswith("/textbooks/") or "12" not in str(r_pdf.get("filename", "")):
+    failures.append(
+        _format_fail_diag(
+            "PDF SGK Lớp 12",
+            "lop=12, trang=50",
+            "found=True, url=/textbooks/..., filename chứa '12'",
+            f"found={r_pdf.get('found')}, filename={r_pdf.get('filename')!r}, url={r_pdf.get('url')!r}",
+        )
+    )
+
+  allow_g12 = [
+      ("12", "So sánh quá trình đẳng nhiệt, đẳng tích và đẳng áp của khí lí tưởng"),
+      ("12", "Nhiệt nóng chảy riêng và nhiệt hóa hơi riêng khác nhau thế nào?"),
+      ("12", "Hiện tượng cảm ứng điện từ định luật Faraday và định luật Lenz"),
+      ("12", "Định luật phóng xạ chu kì bán rã độ phóng xạ becquerel"),
+      ("12", "doi 27 do C sang do K"),
+      ("12", "doi 1 u sang MeV/c2 va 2 Ci ra Bq"),
+      ("12", "nguyen li 1 ndlh delta U = A + Q"),
+      ("12", "pt trang thai khi li tuong pV/T"),
+      ("12", "Vì sao bếp từ không đun được nồi thủy tinh hoặc nồi gốm?"),
+      ("12", "Vì sao định tuổi phóng xạ Carbon-14 không dùng cho hóa thạch khủng long?"),
+  ]
+  for idx, (lop, q) in enumerate(allow_g12):
+    ok_in, _ = rag_engine.check_input_guardrail(q, has_images=False, lop=lop)
+    ret = rag_engine.retrieve_context(query=q, lop=lop, offline_only=not live_llm)
+    cands = ret.get("candidates") or []
+    lops = {str((c.get("metadata") or {}).get("lop", "")).strip() for c in cands}
+    cand_ids = [str(c.get("id") or "") for c in cands]
+    leaked_ids = [cid for cid in cand_ids if other_grade_prefix_re.match(cid)]
+    if not ok_in or ret.get("out_of_scope") or not cands or lops != {"12"} or leaked_ids:
+      failures.append(
+          _format_fail_diag(
+              "Truy xuất Vật lý 12",
+              f"Lớp {lop} | {q!r}",
+              "ok_in=True, out_of_scope=False, lops={'12'}, leaked=[]",
+              f"ok_in={ok_in}, oos={ret.get('out_of_scope')}, n={len(cands)}, lops={sorted(lops)}, leaked={leaked_ids}",
+          )
+      )
+    for im in (ret.get("images") or []):
+      if isinstance(im, dict):
+        im_lop = str(im.get("lop") or "").strip()
+        im_src = str(im.get("src") or "").replace("\\", "/").lstrip("/")
+        if im_lop and im_lop != "12":
+          failures.append(
+              _format_fail_diag("Ảnh truy xuất Lớp 12", f"Lớp 12 | {q!r}", "img.lop='12'", f"img.lop={im_lop!r}, src={im_src!r}")
+          )
+        if im_src and not os.path.exists(os.path.join(BASE_DIR, im_src)):
+          failures.append(
+              _format_fail_diag("Tồn tại tệp ảnh Lớp 12", f"Lớp 12 | {q!r}", "file tồn tại", f"thiếu {im_src!r}")
+          )
+    if idx == 0:
+      bot_ok = rag_engine.ask_physics_bot(
+          user_query=q, grade=lop, user_images_b64=[], offline_only=not live_llm
+      )
+      bmeta = bot_ok.get("metadata") or {}
+      b_lop = str(bmeta.get("lop") or "").strip()
+      if bot_ok.get("status") != "success" or bmeta.get("out_of_scope") or (b_lop and b_lop != "12"):
+        failures.append(
+            _format_fail_diag(
+                "ask_physics_bot Vật lý 12",
+                f"Lớp {lop} | {q!r}",
+                "status='success', out_of_scope=False, metadata.lop='12'",
+                f"status={bot_ok.get('status')!r}, oos={bmeta.get('out_of_scope')}, lop={b_lop!r}",
+            )
+        )
+      for im in (bot_ok.get("images") or []):
+        if isinstance(im, dict):
+          im_lop = str(im.get("lop") or "").strip()
+          im_id = str(im.get("id") or "")
+          if (im_lop and im_lop != "12") or other_grade_prefix_re.match(im_id):
+            failures.append(
+                _format_fail_diag("Ảnh trả lời Lớp 12", f"Lớp 12 | {q!r}", "thuộc Lớp 12", f"lop={im_lop!r}, id={im_id!r}")
+            )
+  t_18a = time.perf_counter() - t_18a0
+
+  # 18b: Grade 12 Chemistry & Biology queries MUST be blocked (out_of_scope=True, 0 citations, 0 images)
+  t_18b0 = time.perf_counter()
+  block_g12 = [
+      ("12", "tính chất hóa học của ester lipid và phản ứng xà phòng hóa"),
+      ("12", "phân biệt carbohydrate glucose fructose saccharose"),
+      ("12", "tính chất của amine amino acid peptide protein"),
+      ("12", "pin điện hóa điện phân dung dịch và phức chất kim loại chuyển tiếp"),
+      ("12", "co che nhan doi DNA phien ma RNA dich ma tong hop protein operon lac"),
+      ("12", "tái bản DNA phiên mã dịch mã tiến hóa và sinh quyển"),
+  ]
+  for lop, q in block_g12:
+    ok_in, _ = rag_engine.check_input_guardrail(q, has_images=False, lop=lop)
+    ret = rag_engine.retrieve_context(query=q, lop=lop, offline_only=not live_llm)
+    bot = rag_engine.ask_physics_bot(
+        user_query=q, grade=lop, user_images_b64=[], offline_only=not live_llm
+    )
+    meta = bot.get("metadata") or {}
+    has_cit = bool(meta.get("nguon") or meta.get("trang"))
+    imgs_n = len(bot.get("images") or [])
+    if ok_in or not ret.get("out_of_scope") or bot.get("status") != "out_of_scope" or not meta.get("out_of_scope"):
+      failures.append(
+          _format_fail_diag(
+              "Chặn Hóa/Sinh 12",
+              f"Lớp {lop} | {q!r}",
+              "ok_in=False, ret_oos=True, bot_status='out_of_scope', meta_oos=True",
+              f"ok_in={ok_in}, ret_oos={ret.get('out_of_scope')}, bot_status={bot.get('status')!r}, meta_oos={meta.get('out_of_scope')}",
+          )
+      )
+    if has_cit or imgs_n > 0:
+      failures.append(
+          _format_fail_diag(
+              "Chặn trích dẫn/ảnh Hóa/Sinh 12",
+              f"Lớp {lop} | {q!r}",
+              "nguon/trang rỗng, images=0",
+              f"has_cit={has_cit}, imgs={imgs_n}",
+          )
+      )
+  t_18b = time.perf_counter() - t_18b0
+
+  # 18c: Grade 12 dataset cleanliness, 4 chapters × 14 lessons × 3 formats & TLN keyboard grading
+  t_18c_data0 = time.perf_counter()
+  with open(DATASET_PATH, "r", encoding="utf-8") as f:
+    raw_nodes = json.load(f).get("nodes", [])
+  g12_raw = [
+      n for n in raw_nodes
+      if str(n.get("grade", "")).strip() == "12"
+      and str(n.get("dang_cau_hoi") or "").strip().lower() != "ly_thuyet"
+  ]
+  raw_g12_junk_ch = [n.get("id") for n in g12_raw if _norm_vi(str(n.get("chuong", ""))) in ("vat li", "vat ly", "")]
+  raw_g12_bad_bai = [
+      n.get("id") for n in g12_raw
+      if not str(n.get("bai", "")).strip()
+      or re.fullmatch(r"Trang\s*\d*", str(n.get("bai", "")).strip(), re.IGNORECASE)
+      or "trang trang" in _norm_vi(str(n.get("bai", "")))
+      or _norm_vi(str(n.get("trang", ""))) == "trang"
+  ]
+  raw_g12_stt = [
+      n.get("id") for n in g12_raw
+      if stt_leak_re.search(f"{n.get('title', '')} {n.get('theory', '')} {n.get('conditions', '')}")
+  ]
+  dup_tln_ids = {f"L12-STT{num}" for num in range(2261, 2287)}
+  raw_g12_dups = [n.get("id") for n in g12_raw if str(n.get("id", "")).strip() in dup_tln_ids]
+  if raw_g12_junk_ch:
+    failures.append(_format_fail_diag("Sạch chương rác 'Vật lí' Lớp 12", "mmkg_dataset.json", "0 câu", f"{len(raw_g12_junk_ch)} câu: {raw_g12_junk_ch[:5]}"))
+  if raw_g12_bad_bai:
+    failures.append(_format_fail_diag("Chuẩn hóa tên bài & trang Lớp 12", "mmkg_dataset.json", "0 'Trang X'/'Trang Trang'", f"{len(raw_g12_bad_bai)} câu: {raw_g12_bad_bai[:5]}"))
+  if raw_g12_stt:
+    failures.append(_format_fail_diag("Sạch mã ảnh Lớp 12", "mmkg_dataset.json", "0 lộ STT*_anh.png", f"{len(raw_g12_stt)} câu: {raw_g12_stt[:5]}"))
+  if raw_g12_dups:
+    failures.append(_format_fail_diag("Xóa 26 câu TLN lặp Lớp 12", "mmkg_dataset.json", "0 bản sao 2261..2286", f"{len(raw_g12_dups)} câu: {raw_g12_dups[:5]}"))
+
+  tln_g12_checks = [
+      ("-273", "Cắt trục nhiệt độ tại -273 °C", True),
+      ("0.8", "Không đổi và có giá trị bằng 0,80 V (hay 0,80 Wb/s)", True),
+      ("12.5%", "Còn lại N0/8 (tức 12,5%)", True),
+      ("12,5", "12,5", True),
+      ("Phi = N.B.S.cos(a)", "Φ = N.B.S.cos(α)", True),
+      ("22.2", "22,2 °C", True),
+  ]
+  for u_ans, corr_ans, exp_ok in tln_g12_checks:
+    got_ok = quiz_service._grade_short_answer(u_ans, corr_ans)
+    if got_ok != exp_ok:
+      failures.append(_format_fail_diag("Chấm TLN bàn phím thường Lớp 12", f"{u_ans!r} vs {corr_ans!r}", f"{exp_ok}", f"{got_ok}"))
+  t_18c_data = time.perf_counter() - t_18c_data0
+
+  # 18c/18e: Quiz filters, 4 chapters × 3 formats for Grade 12 + Full 7-grade (6-12) 3-format generation & cross-grade isolation
+  t_18c_quiz0 = time.perf_counter()
+  orig_sqlite = quiz_service.SQLITE_PATH
+  g12_chapters_expected = (
+      "Chương 1: Vật lí nhiệt",
+      "Chương 2: Khí lí tưởng",
+      "Chương 3: Từ trường",
+      "Chương 4: Vật lí hạt nhân",
+  )
+  fmt_counts_g12: dict[str, int] = {}
+  g12_lessons_total = 0
+  all7_quiz_ok = True
+  with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
+    tmp_db = os.path.join(tmpdir, "phitutor_gate18.sqlite3")
+    if os.path.exists(orig_sqlite):
+      shutil.copy2(orig_sqlite, tmp_db)
+    quiz_service.SQLITE_PATH = tmp_db
+    try:
+      client = app_mod.app.test_client()
+      flt_resp = client.get("/api/quiz/filters")
+      flt_data = flt_resp.get_json() or {}
+      g12_chapters = list((flt_data.get("chapters_by_lop") or {}).get("12") or [])
+      g12_lessons_map = (flt_data.get("lessons_by_lop_chapter") or {}).get("12") or {}
+      g12_lessons_total = sum(len(g12_lessons_map.get(c) or []) for c in g12_chapters)
+      if flt_resp.status_code != 200 or tuple(g12_chapters) != g12_chapters_expected or g12_lessons_total < 14:
+        failures.append(
+            _format_fail_diag(
+                "Bộ lọc 4 chương & 14 bài Lớp 12",
+                "GET /api/quiz/filters",
+                f"4 chương chuẩn {g12_chapters_expected} & >=14 bài",
+                f"HTTP {flt_resp.status_code}, chapters={g12_chapters}, lessons={g12_lessons_total}",
+            )
+        )
+
+      for ch in g12_chapters_expected:
+        for fmt in ("trac_nghiem", "dung_sai", "tra_loi_ngan"):
+          r_ch = client.post(
+              "/api/quiz/generate",
+              json={"lop": "12", "chuong": ch, "dang_cau_hoi": fmt, "so_cau": 3},
+          )
+          d_ch = r_ch.get_json() or {}
+          qs_ch = d_ch.get("questions") or []
+          if r_ch.status_code != 200 or d_ch.get("status") != "ok" or len(qs_ch) < 1:
+            failures.append(
+                _format_fail_diag(
+                    "Phủ 4 chương × 3 dạng Lớp 12",
+                    f"{ch} / {fmt}",
+                    "HTTP 200, status='ok', >=1 câu",
+                    f"HTTP {r_ch.status_code}, status={d_ch.get('status')!r}, n={len(qs_ch)}",
+                )
+            )
+
+      # Full 7-grade (6..12) 3-format quiz generation + strict grade isolation
+      for g in ("6", "7", "8", "9", "10", "11", "12"):
+        for fmt in ("trac_nghiem", "dung_sai", "tra_loi_ngan"):
+          r_g = client.post(
+              "/api/quiz/generate",
+              json={"lop": g, "dang_cau_hoi": fmt, "so_cau": 3},
+          )
+          d_g = r_g.get_json() or {}
+          qs_g = d_g.get("questions") or []
+          if g == "12":
+            fmt_counts_g12[fmt] = int(d_g.get("total_available") or 0)
+          if r_g.status_code != 200 or d_g.get("status") != "ok" or len(qs_g) < 1:
+            all7_quiz_ok = False
+            failures.append(
+                _format_fail_diag(
+                    "Khép kín sinh đề 3 dạng Toàn cấp 6–12",
+                    f"Lớp {g} / {fmt}",
+                    "HTTP 200, status='ok', >=1 câu",
+                    f"HTTP {r_g.status_code}, status={d_g.get('status')!r}, n={len(qs_g)}",
+                )
+            )
+          else:
+            bad_lops = [q.get("id") for q in qs_g if str(q.get("lop", "")).strip() != g]
+            if bad_lops:
+              all7_quiz_ok = False
+              failures.append(
+                  _format_fail_diag(
+                      "Cô lập khối lớp đề Toàn cấp 6–12",
+                      f"Lớp {g} / {fmt}",
+                      f"100% Lớp {g}",
+                      f"rò rỉ: {bad_lops}",
+                  )
+              )
+    finally:
+      quiz_service.SQLITE_PATH = orig_sqlite
+      gc.collect()
+  t_18c_quiz = time.perf_counter() - t_18c_quiz0
+
+  # 18d: KNOWLEDGE_BASE Grade 12 (>=12 cards) & All 7 Grades (>=8 cards/grade)
+  t_18d0 = time.perf_counter()
+  with open(INDEX_HTML_PATH, "r", encoding="utf-8") as f:
+    html_text = f.read()
+  scripts = re.findall(r"<script[^>]*>([\s\S]*?)</script>", html_text)
+  main_js = max(scripts, key=len) if scripts else ""
+  kb_counts_all: dict[str, int] = {}
+  l12_kb_cnt = 0
+  l12_blob = ""
+  l12_empty = 0
+  if "KNOWLEDGE_BASE" not in main_js:
+    failures.append(_format_fail_diag("Sổ tay KNOWLEDGE_BASE Lớp 12", "index.html", "tồn tại KNOWLEDGE_BASE", "không tìm thấy"))
+  else:
+    probe_src = (
+        main_js.split("const DEFAULT_BACKEND_ORIGIN")[0]
+        + "\nconst counts = KNOWLEDGE_BASE.reduce((a,k)=>{ const g=String(k.grade); a[g]=(a[g]||0)+1; return a; }, {});"
+        + "\nconst l12 = KNOWLEDGE_BASE.filter(k => String(k.grade) === '12');"
+        + "\nconst emptyF = l12.filter(k => !String(k.title||'').trim() || !String(k.formula||'').trim()).length;"
+        + "\nconsole.log(JSON.stringify({ counts, l12_count: l12.length, emptyF, blob: l12.map(k => `${k.chapter||''} ${k.title||''} ${k.formula||''} ${k.conditions||''}`).join(' | ').toLowerCase() }));\n"
+    )
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as tf:
+      tf.write(probe_src)
+      tf_path = tf.name
+    try:
+      proc_res = subprocess.run(
+          ["node", tf_path], capture_output=True, text=True, encoding="utf-8", timeout=10
+      )
+      if proc_res.returncode != 0:
+        failures.append(_format_fail_diag("Parse JS KNOWLEDGE_BASE Toàn cấp", "index.html", "exit=0", proc_res.stderr[:160]))
+      else:
+        parsed = json.loads(proc_res.stdout.strip())
+        kb_counts_all = {str(k): int(v) for k, v in (parsed.get("counts") or {}).items()}
+        l12_kb_cnt = int(parsed.get("l12_count") or 0)
+        l12_empty = int(parsed.get("emptyF") or 0)
+        l12_blob = str(parsed.get("blob") or "")
+    finally:
+      if os.path.exists(tf_path):
+        os.remove(tf_path)
+
+  if l12_kb_cnt < 12 or l12_empty > 0:
+    failures.append(_format_fail_diag("Sổ tay Công thức Lớp 12", "KNOWLEDGE_BASE grade='12'", ">=12 thẻ & 0 rỗng", f"count={l12_kb_cnt}, empty={l12_empty}"))
+  for kw in ("nhiệt động lực học", "nhiệt nóng chảy", "nhiệt hóa hơi", "boyle", "charles", "đẳng tích", "cảm ứng điện từ", "máy biến áp", "sóng điện từ", "độ hụt khối", "năng lượng liên kết riêng", "phóng xạ", "3{,}7"):
+    if kw not in l12_blob:
+      failures.append(_format_fail_diag("Độ phủ Sổ tay Lớp 12", f"từ khóa {kw!r}", "có trong thẻ Lớp 12", "không tìm thấy"))
+  for g in ("6", "7", "8", "9", "10", "11", "12"):
+    if kb_counts_all.get(g, 0) < 8:
+      failures.append(_format_fail_diag("Sổ tay Toàn cấp 6–12", f"Lớp {g}", ">= 8 thẻ", f"{kb_counts_all.get(g, 0)} thẻ"))
+  t_18d = time.perf_counter() - t_18d0
+
+  # 18e: Cross-grade retrieval isolation audit across all 7 grades (6..12)
+  t_18e0 = time.perf_counter()
+  all7_ret_queries = [
+      ("6", "đo khối lượng lực kế trọng lượng P = 10m"),
+      ("7", "tốc độ quãng đường thời gian phản xạ âm"),
+      ("8", "áp suất chất lỏng lực đẩy Archimedes moment lực"),
+      ("9", "định luật Ohm khúc xạ ánh sáng thấu kính hội tụ"),
+      ("10", "định luật II Newton công cơ học bảo toàn động lượng"),
+      ("11", "dao động điều hòa giao thoa sóng định luật Coulomb"),
+      ("12", "phương trình trạng thái khí lí tưởng định luật phóng xạ"),
+  ]
+  all7_ret_ok = 0
+  for g, q in all7_ret_queries:
+    ret_g = rag_engine.retrieve_context(query=q, lop=g, offline_only=not live_llm)
+    cands_g = ret_g.get("candidates") or []
+    lops_g = {str((c.get("metadata") or {}).get("lop", "")).strip() for c in cands_g}
+    if ret_g.get("out_of_scope") or not cands_g or lops_g != {g}:
+      failures.append(
+          _format_fail_diag(
+              "Chống rò rỉ trích dẫn Toàn cấp 6–12",
+              f"Lớp {g} | {q!r}",
+              f"oos=False, lops={{{g!r}}}",
+              f"oos={ret_g.get('out_of_scope')}, n={len(cands_g)}, lops={sorted(lops_g)}",
+          )
+      )
+    else:
+      all7_ret_ok += 1
+  t_18e = time.perf_counter() - t_18e0
+
+  kb_all_summary = ", ".join(f"L{g}:{kb_counts_all.get(g, 0)}" for g in ("6", "7", "8", "9", "10", "11", "12"))
+  notes.append(
+      f"Vật lý 12 (đẳng quá trình, nhiệt nóng chảy/hóa hơi, cảm ứng điện từ, phóng xạ, đổi đơn vị, bếp từ, C-14): {len(allow_g12)} mẫu (0 rò rỉ lớp) | Chặn Hóa/Sinh 12: {len(block_g12)} mẫu"
+  )
+  notes.append(
+      f"Sinh đề Lớp 12 đủ 3 dạng × 4 chương & {g12_lessons_total} bài (TN:{fmt_counts_g12.get('trac_nghiem', 0)}, Đ/S:{fmt_counts_g12.get('dung_sai', 0)}, TLN:{fmt_counts_g12.get('tra_loi_ngan', 0)}) | TLN 6/6 & Sổ tay L12: {l12_kb_cnt} thẻ"
+  )
+  notes.append(
+      f"Khép kín Toàn cấp 6–12: Sổ tay ({kb_all_summary}) | Sinh đề 3 dạng 7/7 khối: {'Đạt' if all7_quiz_ok else 'Lỗi'} | Cô lập truy xuất 7/7 khối: {all7_ret_ok}/7"
+  )
+  notes.append(
+      _format_phase_timings([
+          ("18a Retrieve+PDF", t_18a),
+          ("18b Chặn Hóa/Sinh 12", t_18b),
+          ("18c Dữ liệu+TLN", t_18c_data),
+          ("18c/e Sinh đề 6–12", t_18c_quiz),
+          ("18d Node KB", t_18d),
+          ("18e Cô lập 7 lớp", t_18e),
+      ])
+  )
+  if failures:
+    notes.extend(failures)
+  return len(failures) == 0, notes
+
+
+def _parse_gate_selection(raw: str, max_gate: int = 18) -> list[int]:
   """Parse comma-separated gate numbers or inclusive ranges (e.g. '1,2,5-8')."""
   if not raw or not raw.strip():
     return list(range(1, max_gate + 1))
@@ -3563,24 +3932,24 @@ def _run_quick_core_checks() -> int:
 
 def main() -> int:
   parser = argparse.ArgumentParser(
-      description="PhiTutor Automated Read-Only System Gates (Gate 1 -> Gate 17)"
+      description="PhiTutor Automated Read-Only System Gates (Gate 1 -> Gate 18)"
   )
   parser.add_argument(
       "--live-llm",
       action="store_true",
-      help="Gọi Gemini API thật cho Gate 5, 6, 9, 13, 14, 15, 16 & 17 (mặc định dùng offline/mock payload để tiết kiệm quota)",
+      help="Gọi Gemini API thật cho Gate 5, 6, 9, 13, 14, 15, 16, 17 & 18 (mặc định dùng offline/mock payload để tiết kiệm quota)",
   )
   parser.add_argument(
       "--gates",
       type=str,
       default="",
-      help="Lọc chạy các cổng cụ thể (vd: --gates 1,2,3,4 hoặc --gates 5-9,13-17; mặc định chạy đủ 17 cổng)",
+      help="Lọc chạy các cổng cụ thể (vd: --gates 1,2,3,4 hoặc --gates 5-9,13-18; mặc định chạy đủ 18 cổng)",
   )
   parser.add_argument(
       "--grade",
       type=str,
       default="",
-      help="Lọc nhanh các cổng liên quan tới khối lớp (vd: --grade 11, --grade 10,11 hoặc --grade 6..12)",
+      help="Lọc nhanh các cổng liên quan tới khối lớp (vd: --grade 12, --grade 10,12 hoặc --grade 6..12)",
   )
   parser.add_argument(
       "--skip-browser",
@@ -3592,7 +3961,7 @@ def main() -> int:
   parser.add_argument(
       "--quick",
       action="store_true",
-      help="Chế độ chạy nhanh (< 3 giây): kiểm tra cú pháp .py, toàn vẹn mmkg_dataset.json & chroma_db/, và /api/health (bỏ qua 17 gate nặng)",
+      help="Chế độ chạy nhanh (< 3 giây): kiểm tra cú pháp .py, toàn vẹn mmkg_dataset.json & chroma_db/, và /api/health (bỏ qua 18 gate nặng)",
   )
   args = parser.parse_args()
 
@@ -3617,6 +3986,7 @@ def main() -> int:
       (15, "Gate 15: Chuẩn hóa Vật lý Lớp 9 (KHTN 9 Cánh Diều)", lambda: check_gate_15_grade9_standardization(live_llm=args.live_llm)),
       (16, "Gate 16: Chuẩn hóa Vật lý Lớp 10 (SGK Vật lí 10 Cánh Diều)", lambda: check_gate_16_grade10_standardization(live_llm=args.live_llm)),
       (17, "Gate 17: Chuẩn hóa Vật lý Lớp 11 (SGK Vật lí 11 Cánh Diều)", lambda: check_gate_17_grade11_standardization(live_llm=args.live_llm)),
+      (18, "Gate 18: Chuẩn hóa Vật lý Lớp 12 (Vật lý 12 Cánh Diều) & Khép kín Toàn cấp 6–12", lambda: check_gate_18_grade12_standardization_and_full_coverage(live_llm=args.live_llm)),
   ]
 
   try:

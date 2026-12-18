@@ -24,7 +24,7 @@ Tài liệu này kế thừa **Global Engineering Rules**, đóng vai trò đi�
 ## 2. Luật An toàn, Tiết kiệm Token & Báo cáo
 1. **Sao lưu xoay vòng (1 quy tắc duy nhất):** Trước khi ghi đè tệp code/cấu hình, sao lưu vào `storage/backups/` (giữ tối đa **3 bản mới nhất mỗi tệp**, không tạo `.bak` lẻ ngoài gốc). Tệp dữ liệu ngoài Git sao lưu vào `storage/backups/data/` (tối đa **5 bản**).
 2. **Đọc theo mỏ neo:** Cấm đọc nguyên tệp lớn (`index.html`, `rag_engine.py`, `quiz_service.py`, `app.py`). Tra `CODE_MAP.md` + tìm dòng bằng `grep_search`, chỉ đọc đúng hàm/khối cần sửa. Không tự mở `ARCHITECTURE.md`, `FEATURE_MAP.md`, `LIVE_PROGRESS.md` trừ khi người dùng yêu cầu.
-3. **Phân tầng kiểm định:** Mặc định chỉ chạy `python -u verify_system_gates.py --quick`. Chỉ chạy đủ **17 gates** khi: (a) tách `index.html` thành nhiều tệp, (b) đổi lớn lõi RAG/SQLite, hoặc (c) người dùng yêu cầu rõ *"chạy đủ 17 gates"*.
+3. **Phân tầng kiểm định:** Mặc định chỉ chạy `python -u verify_system_gates.py --quick`. Chỉ chạy đủ **18 cổng** khi: (a) tách `index.html` thành nhiều tệp, (b) đổi lớn lõi RAG/SQLite, hoặc (c) người dùng yêu cầu rõ *"chạy đủ 18 cổng"*.
 4. **Báo cáo trên khung chat:**
    - Dùng **tiếng Việt đời thường, dễ hiểu**, đổi thời gian sang **giây** (1 chữ số thập phân, ví dụ `3,3 giây`); tránh thả thuật ngữ lập trình không cần thiết (chỉ nêu tên tệp/dòng code khi truy nguyên lỗi hoặc người dùng hỏi thẳng).
    - Pha 1: tối đa **8 dòng** (nguyên nhân/hiện trạng + đường dẫn nếu có + điểm cần chốt) và chờ `OK sửa`.

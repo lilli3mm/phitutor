@@ -1124,14 +1124,15 @@ def get_quiz_filters() -> dict:
     muc_do_counts[md] = muc_do_counts.get(md, 0) + 1
     dang_counts[dg] = dang_counts.get(dg, 0) + 1
 
-    if lop and ch and dg == "trac_nghiem":
+    if lop and ch and dg in ("trac_nghiem", "dung_sai", "tra_loi_ngan"):
       ch_map = tree.setdefault(lop, {})
       b_map = ch_map.setdefault(ch, {})
       b_key = bai or "Nội dung tổng hợp"
       info = b_map.setdefault(
-          b_key, {"count": 0, "nhan_biet": 0, "thong_hieu": 0, "van_dung": 0}
+          b_key, {"count": 0, "nhan_biet": 0, "thong_hieu": 0, "van_dung": 0, "by_format": {"trac_nghiem": 0, "dung_sai": 0, "tra_loi_ngan": 0}}
       )
       info["count"] += 1
+      info["by_format"][dg] = info["by_format"].get(dg, 0) + 1
       if md in ("nhan_biet", "thong_hieu", "van_dung"):
         info[md] += 1
 
@@ -1167,6 +1168,7 @@ def get_quiz_filters() -> dict:
         lessons.append({
             "name": b_name,
             "count": st["count"],
+            "by_format": st.get("by_format", {}),
             "levels": {
                 "nhan_biet": st["nhan_biet"],
                 "thong_hieu": st["thong_hieu"],
@@ -1175,7 +1177,7 @@ def get_quiz_filters() -> dict:
         })
       lop_total += ch_total
       ch_list.append({"name": ch_name, "count": ch_total, "lessons": lessons})
-    ch_list.sort(key=lambda x: x["count"], reverse=True)
+    ch_list.sort(key=lambda x: _chapter_sort_key(x["name"]))
     teacher_hierarchy[lop] = {"total": lop_total, "chapters": ch_list}
 
   return {
@@ -2578,6 +2580,12 @@ def register_student(
         "message": "Không được phép tự đăng ký tài khoản Quản trị viên.",
     }
   if req_role == "teacher":
+    if not (allow_privileged_role or _verify_teacher_invite_code(invite_code)):
+      return {
+          "status": "error",
+          "code": 403,
+          "message": "Đăng ký công khai chỉ dành cho Học sinh. Tài khoản Giáo viên do Quản trị viên cấp hoặc yêu cầu mã mời hợp lệ.",
+      }
     user_role = "teacher"
   else:
     user_role = "student"

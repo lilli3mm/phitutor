@@ -7,7 +7,7 @@
 ## 2. Quy tắc & Điều kiện bắt buộc
 - **Chiến lược `Network-First` & Phiên bản `CACHE_NAME`:**
   - App Shell & điều hướng (`/`, `/chat`, `/teacher`, `/admin`, `/exam/*`) bắt buộc dùng `Network-First` cho tài liệu HTML/JS/CSS (`index.html`, `sw.js`, `manifest.json`) để bản App PWA và trình duyệt Web luôn đồng nhất; chỉ fallback cache khi mất mạng.
-  - Dùng tiền tố thống nhất `phitutor-v<N>` (hiện tại `phitutor-v14` trong `sw.js`). Mỗi lần sửa `index.html`, `manifest.json` hoặc tài nguyên frontend, **bắt buộc tăng `N` lên `N+1`**.
+  - Dùng tiền tố thống nhất `phitutor-v<N>` (hiện tại `phitutor-v29` trong `sw.js`). Mỗi lần sửa `index.html`, `manifest.json` hoặc tài nguyên frontend, **bắt buộc tăng `N` lên `N+1`**.
   - Vòng đời Service Worker: `install` gọi `self.skipWaiting()`; `activate` xóa sạch mọi cache khác `CACHE_NAME` và gọi `self.clients.claim()`; `index.html` đăng ký `/sw.js` với `{ updateViaCache: "none" }` và lắng nghe `controllerchange`.
 - **Đường dẫn gốc tuyệt đối (`/`) & Chống mở nhầm `file:///`:**
   - Toàn bộ tài nguyên tĩnh (`manifest.json`, `logo-phitutor.png`, `icon-192.png`, `icon-512.png`, `images/...`, `textbooks/...`, `static/...`) **bắt buộc bắt đầu bằng `/`** (hoặc `apiUrl(...)`).

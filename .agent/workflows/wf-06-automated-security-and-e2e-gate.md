@@ -13,7 +13,7 @@ python -u verify_system_gates.py --quick
 ```
 - Thêm `--live-llm` khi cần đối chiếu trực tiếp phản hồi Gemini thật cho Gate 5, 6, 9, 13, 14, 15, 16, 17.
 - Thêm `--gates 1,2,3,4` (hoặc `--gates 5-9,13-17`) hay `--grade 11` (vd: `--grade 10,11` / `--grade 6..12`) để lọc chạy nhanh các cổng cần kiểm tra.
-- Thêm `--skip-browser` (hoặc `--fast`) để bỏ qua phần Chrome/Edge headless CDP ở Gate 10 và Gate 11 khi cần kiểm tra nhanh.
+- Thêm `--skip-browser` (hoặc `--fast`, bỏ qua phần Chrome/Edge headless CDP ở Gate 10 và Gate 11 trong bộ 17 cổng; khác với `--quick` chỉ chạy kiểm tra lõi < 3 giây).
 
 ## 17 Cổng kiểm tra bắt buộc trong `verify_system_gates.py` (`ALL 17 GATES PASSED`)
 1. **Gate 1 — Bảo mật RBAC:** Toàn bộ `/api/admin/*`, `/api/teacher/*`, `/api/benchmark/run`, `GET /api/feedback` trả `401`/`403` khi thiếu token hoặc dùng token `student` (chạy trên bản sao SQLite tạm).

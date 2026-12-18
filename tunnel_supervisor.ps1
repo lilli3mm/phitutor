@@ -151,11 +151,11 @@ function Find-Cloudflared {
 
 function Choose-TunnelMode([string]$Requested) {
     if ($Requested -ne "auto") { return $Requested }
-    if ($Background) { return "serveo" }
+    if ($Background) { return "cloudflare" }
     Write-Host ""
     Write-Host "Chon kenh tao link cong khai (tu chon [1] sau 5 giay):" -ForegroundColor Cyan
-    Write-Host "  [1] Serveo Tunnel - Giu link cu co dinh (vd: cortex.serveousercontent.com) [Mac dinh]"
-    Write-Host "  [2] Cloudflare Tunnel - Tao link moi (trycloudflare.com)"
+    Write-Host "  [1] Cloudflare Tunnel - On dinh, it loi 502 [Mac dinh]"
+    Write-Host "  [2] Serveo Tunnel - Kenh du phong SSH"
     Write-Host -NoNewline "Lua chon cua ban [1/2]: "
 
     $deadline = (Get-Date).AddSeconds(5)
@@ -165,11 +165,11 @@ function Choose-TunnelMode([string]$Requested) {
                 $k = [Console]::ReadKey($true)
                 if ($k.KeyChar -eq '2') {
                     Write-Host "2"
-                    return "cloudflare"
+                    return "serveo"
                 }
                 if ($k.KeyChar -eq '1' -or $k.Key -eq 'Enter') {
                     Write-Host "1"
-                    return "serveo"
+                    return "cloudflare"
                 }
             }
         } catch {
@@ -177,8 +177,8 @@ function Choose-TunnelMode([string]$Requested) {
         }
         Start-Sleep -Milliseconds 120
     }
-    Write-Host "1 (Mac dinh: Serveo)"
-    return "serveo"
+    Write-Host "1 (Mac dinh: Cloudflare)"
+    return "cloudflare"
 }
 
 function Publish-ActiveUrl([string]$Url) {

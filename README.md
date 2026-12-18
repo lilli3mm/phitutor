@@ -24,9 +24,9 @@ phitutor/
 ├── eval_benchmark.py             # Đánh giá Hit Rate@5, MRR, Semantic, AI Judge & xuất Excel
 ├── build_db.py                   # Lập chỉ mục dữ liệu vào chroma_db/
 ├── audit_dataset.py              # Kiểm toán mmkg_dataset.json, 7 khối lớp, LaTeX & ảnh
-├── verify_system_gates.py        # Cổng kiểm định tự động chỉ đọc (17 cổng PASS/FAIL)
+├── verify_system_gates.py        # Cổng kiểm định tự động chỉ đọc (--quick mặc định, đủ 18 cổng khi phát hành)
 ├── index.html                    # Giao diện đơn trang 5 khung tách biệt (#authGate, Học sinh, Giáo viên, Admin, Phòng thi) + KaTeX
-├── sw.js                         # Service Worker PWA (Network-First, CACHE_NAME phitutor-v14)
+├── sw.js                         # Service Worker PWA (Network-First, CACHE_NAME phitutor-v29)
 ├── manifest.json                 # Cấu hình PWA
 ├── PhiTutor_App.bat              # Trình khởi chạy PWA 1-Click trên Windows (cổng 8000)
 ├── start_app.bat                 # Trình chạy 1-Click trên Windows (cổng 8000 + mở trình duyệt)
@@ -65,7 +65,8 @@ phitutor/
      ```
    - Điền `GEMINI_API_KEY` (hoặc `GEMINI_API_KEYS` ngăn cách dấu phẩy để xoay vòng), và `OPENROUTER_API_KEY` / `QWEN_API_KEY` nếu chạy Qwen Judge (`qwen/qwen3.6-27b`; khi thiếu/lỗi hệ thống tự fallback sang Gemini Cross-Judge).
    - Tài khoản mặc định trong `.env.example`: `ADMIN_USER=admin` / `ADMIN_PASS=1234`, `TEACHER_USER=giaovien` / `TEACHER_PASS=1234` (nên đổi khi triển khai thật), cổng mặc định `PORT=8000`.
-   - **Lưu ý bảo mật:** Không bao giờ commit `.env` hay `credentials.json`.
+   - **Lưu ý bảo mật:** Không bao giờ commit hoặc sao chép `.env` thật hay `credentials.json` lên Google Drive / nơi công cộng; khi cài trên máy sạch, luôn tạo `.env` mới từ `.env.example` và điền `GEMINI_API_KEY` riêng.
+   - **Lưu ý OneDrive:** `storage/phitutor.sqlite3` dùng chế độ `WAL` nên nếu đặt dự án trong OneDrive, hãy **tạm dừng đồng bộ OneDrive** khi chạy server để tránh khóa tệp SQLite.
 
 ---
 
@@ -88,12 +89,15 @@ Mở trình duyệt tại `http://127.0.0.1:8000` (hoặc đặt biến `PORT` t
   - Tạo ma trận đề theo `Lớp (6–12) → Chương → Bài học`, trộn `1–24` mã đề, xuất Word (`.doc`), in PDF A4, phát link phòng thi online chuẩn Azota (`/exam/<exam_code_id>`), kiểm soát chế độ hiển thị điểm (`hide_all`, `score_only`, `score_and_answers`), theo dõi tiến độ nộp bài và xuất bảng điểm `.xlsx`.
 - **Không gian Quản trị (`/admin`):**
   - Thống kê kho tri thức, đồng bộ dữ liệu & vector ChromaDB, cấu hình tham số RAG động (`0.55 / 5 / 0.20`), chạy Benchmark `eval_samples`, tải `evaluation_report.xlsx`, quản lý tài khoản và xem nhật ký lỗi/phản hồi.
-- **Kiểm định hệ thống tự động (17 cổng chỉ đọc):**
+- **Kiểm định hệ thống tự động (`verify_system_gates.py`):**
   ```bash
-  # Chạy đầy đủ 17/17 cổng (mặc định):
+  # Kiểm tra nhanh (< 3 giây, mặc định cho mọi lượt sửa thường):
+  python -u verify_system_gates.py --quick
+
+  # Chạy đủ 18/18 cổng (khi tách index.html, đổi lớn lõi RAG/SQLite hoặc trước khi nộp/phát hành):
   python -u verify_system_gates.py
 
-  # Chạy nhanh khi bỏ qua Chrome/Edge headless CDP (Gate 10 & Gate 11) hoặc lọc cổng / khối lớp:
+  # Chạy 18 cổng nhưng bỏ qua Chrome/Edge headless CDP (Gate 10 & Gate 11) hoặc lọc cổng / khối lớp:
   python -u verify_system_gates.py --fast
   python -u verify_system_gates.py --gates 1,2,3,4,10,11 --skip-browser
   python -u verify_system_gates.py --grade 11 --skip-browser

@@ -1,4 +1,4 @@
-const CACHE_NAME = "phitutor-v29";
+const CACHE_NAME = "phitutor-v37";
 
 const APP_SHELL_URLS = [
   "/",

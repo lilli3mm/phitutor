@@ -7,6 +7,11 @@ import threading
 import time
 from flask import Flask, Response, g, jsonify, request, send_file, send_from_directory
 from flask_cors import CORS
+from teacher_assistant_service import (
+    clear_teacher_ai_history,
+    get_teacher_ai_history,
+    handle_teacher_assistant_query,
+)
 from admin_data_service import (
     clear_chat_logs,
     export_chat_logs_csv,
@@ -125,7 +130,11 @@ def _get_eval_benchmark():
   import eval_benchmark as _eb
   return _eb
 
-app = Flask(__name__, static_folder=BASE_DIR)
+app = Flask(
+    __name__,
+    static_folder=os.path.join(BASE_DIR, "static"),
+    static_url_path="/static",
+)
 CORS(app, resources={r"/*": {"origins": "*"}})
 init_sqlite()
 
@@ -141,6 +150,44 @@ def add_cors_headers(response):
   )
   response.headers.setdefault("Access-Control-Allow-Private-Network", "true")
   return response
+
+
+_SENSITIVE_PATH_PREFIXES = (
+    "/.env",
+    "/.git",
+    "/.agent",
+    "/storage",
+    "/chroma_db",
+    "/scratch",
+    "/phitutor",
+)
+_SENSITIVE_STATIC_EXTS = (
+    ".env",
+    ".py",
+    ".pyc",
+    ".sqlite3",
+    ".sqlite3-wal",
+    ".sqlite3-shm",
+    ".sqlite3-journal",
+    ".db",
+)
+
+
+@app.before_request
+def block_sensitive_static_paths():
+  path_low = (request.path or "").lower()
+  if any(
+      path_low == p or path_low.startswith(p + "/")
+      for p in _SENSITIVE_PATH_PREFIXES
+  ):
+    return jsonify({"status": "error", "message": "Forbidden"}), 403
+  if path_low.startswith("/static/"):
+    if "/." in path_low or any(
+        path_low.endswith(ext) for ext in _SENSITIVE_STATIC_EXTS
+    ):
+      return jsonify({"status": "error", "message": "Forbidden"}), 403
+    if path_low.endswith(".json") and path_low != "/static/manifest.json":
+      return jsonify({"status": "error", "message": "Forbidden"}), 403
 
 
 def _safe_int(
@@ -265,6 +312,7 @@ def serve_exam_page(exam_code_id):
 
 
 @app.route("/manifest.json")
+@app.route("/static/manifest.json")
 def serve_manifest():
   return send_from_directory(
       BASE_DIR, "manifest.json", mimetype="application/manifest+json"
@@ -272,6 +320,7 @@ def serve_manifest():
 
 
 @app.route("/sw.js")
+@app.route("/static/sw.js")
 def serve_sw():
   resp = send_from_directory(
       BASE_DIR, "sw.js", mimetype="application/javascript"
@@ -282,6 +331,7 @@ def serve_sw():
 
 
 @app.route("/logo-phitutor.png")
+@app.route("/static/logo-phitutor.png")
 def serve_logo():
   return send_from_directory(BASE_DIR, "logo-phitutor.png", mimetype="image/webp")
 
@@ -301,6 +351,7 @@ def serve_icon_512():
 
 
 @app.route("/favicon.ico")
+@app.route("/static/favicon.ico")
 def serve_favicon():
   ico_dir = os.path.join(BASE_DIR, "static")
   if os.path.exists(os.path.join(ico_dir, "logo-phitutor.ico")):
@@ -2078,6 +2129,7 @@ def teacher_room_status_endpoint(exam_code_id):
       scheduled_start_at=data.get("scheduled_start_at", ""),
       add_minutes=_safe_int(data.get("add_minutes"), 0, 0, 120),
       is_archived=data.get("is_archived"),
+      due_at=data.get("due_at", ""),
   )
   return jsonify(res), int(res.get("code", 200 if res.get("status") == "ok" else 400))
 
@@ -2139,6 +2191,41 @@ def teacher_profile_endpoint():
   data = request.get_json(silent=True) or {}
   saved = save_teacher_profile(auth_uname, data)
   return jsonify({"status": "ok", "profile": saved})
+
+
+@app.route("/api/teacher/assistant", methods=["POST"])
+@require_teacher_or_admin
+def teacher_assistant_endpoint():
+  auth_info = getattr(g, "auth_info", None) or {}
+  auth_uname = str((auth_info.get("user") or {}).get("username") or "").strip().lower()
+  if not auth_uname:
+    return jsonify({"status": "error", "message": "Chưa xác thực tài khoản giáo viên."}), 401
+  data = request.get_json(silent=True) or {}
+  res = handle_teacher_assistant_query(
+      owner_username=auth_uname,
+      query_txt=data.get("query", ""),
+      active_tab=data.get("active_tab", "room"),
+      active_exam_code=data.get("active_exam_code", ""),
+      active_class=data.get("active_class", ""),
+      preset_intent=data.get("preset_intent", ""),
+      session_id=data.get("session_id", "default"),
+      base_origin=request.host_url.rstrip("/"),
+  )
+  return jsonify(res), int(res.get("code", 200 if res.get("status") == "ok" else 400))
+
+
+@app.route("/api/teacher/assistant/history", methods=["GET", "DELETE"])
+@require_teacher_or_admin
+def teacher_assistant_history_endpoint():
+  auth_info = getattr(g, "auth_info", None) or {}
+  auth_uname = str((auth_info.get("user") or {}).get("username") or "").strip().lower()
+  if not auth_uname:
+    return jsonify({"status": "error", "message": "Chưa xác thực tài khoản giáo viên."}), 401
+  sess_id = request.args.get("session_id", "default")
+  if request.method == "DELETE":
+    clear_teacher_ai_history(auth_uname, session_id=sess_id)
+    return jsonify({"status": "ok"})
+  return jsonify({"status": "ok", "messages": get_teacher_ai_history(auth_uname, session_id=sess_id)})
 
 
 @app.route("/api/teacher/export-word", methods=["POST"])

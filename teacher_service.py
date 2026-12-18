@@ -31,6 +31,7 @@ from exam_shuffle_core import (
     grade_short_answer,
     normalize_level_key,
     stratified_sample_questions,
+    verify_exam_contract,
 )
 
 EXPORTS_DIR = os.path.join(BASE_DIR, "storage", "exports")
@@ -71,6 +72,24 @@ def _ensure_batches_table():
         created_at TEXT NOT NULL
       )
     """)
+    try:
+      b_cols = {r[1] for r in conn.execute("PRAGMA table_info(teacher_exam_batches)").fetchall()}
+      for col_name, col_def in (
+          ("assignment_mode", "TEXT NOT NULL DEFAULT 'class_test'"),
+          ("audience_mode", "TEXT NOT NULL DEFAULT 'classes'"),
+          ("class_ids_json", "TEXT NOT NULL DEFAULT '[]'"),
+          ("allowed_students_json", "TEXT NOT NULL DEFAULT '[]'"),
+          ("open_at", "TEXT NOT NULL DEFAULT ''"),
+          ("due_at", "TEXT NOT NULL DEFAULT ''"),
+          ("allow_late", "INTEGER NOT NULL DEFAULT 1"),
+          ("reveal_answers_after_due", "INTEGER NOT NULL DEFAULT 1"),
+          ("anti_tab_enabled", "INTEGER NOT NULL DEFAULT 1"),
+          ("require_approval", "INTEGER NOT NULL DEFAULT 0"),
+      ):
+        if col_name not in b_cols:
+          conn.execute(f"ALTER TABLE teacher_exam_batches ADD COLUMN {col_name} {col_def}")
+    except Exception:
+      pass
     conn.commit()
 
 _MATH_SPAN_RE = re.compile(r"(\$[^$]+\$)")
@@ -379,6 +398,85 @@ def _select_questions_by_matrix(
   )
 
 
+def _parse_iso_dt_vn(dt_str: str) -> datetime | None:
+  s = str(dt_str or "").strip()
+  if not s:
+    return None
+  try:
+    if len(s) == 16 and "T" in s:
+      s += ":00+07:00"
+    elif "Z" not in s and "+" not in s[10:]:
+      s += "+07:00"
+    return datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone(timezone.utc)
+  except Exception:
+    return None
+
+
+def _norm_level_key(val: str) -> str:
+  raw = _norm_text(val or "")
+  if "van dung" in raw or raw == "vd":
+    return "van_dung"
+  if "thong hieu" in raw or raw == "th":
+    return "thong_hieu"
+  return "nhan_biet"
+
+
+def _select_questions_by_ranges(
+    pool: list[dict],
+    so_cau: int,
+    question_ranges: list[dict],
+    seed: str = "",
+) -> tuple[list[dict], dict, str]:
+  rng = random.Random(str(seed or "range"))
+  by_level: dict[str, list[dict]] = {"nhan_biet": [], "thong_hieu": [], "van_dung": []}
+  for q in pool:
+    lv = _norm_level_key(str(q.get("muc_do") or q.get("level") or ""))
+    by_level[lv].append(q)
+  for lv in by_level:
+    rng.shuffle(by_level[lv])
+
+  slot_levels: list[str] = []
+  for r in question_ranges or []:
+    if not isinstance(r, dict):
+      continue
+    s_i = max(1, int(r.get("start") or r.get("from") or 1))
+    e_i = max(s_i, int(r.get("end") or r.get("to") or s_i))
+    lv = _norm_level_key(str(r.get("level") or "nhan_biet"))
+    while len(slot_levels) < e_i:
+      slot_levels.append("nhan_biet")
+    for idx in range(s_i - 1, min(e_i, so_cau)):
+      slot_levels[idx] = lv
+  while len(slot_levels) < so_cau:
+    slot_levels.append("nhan_biet")
+  slot_levels = slot_levels[:so_cau]
+
+  used_ids = set()
+  chosen: list[dict] = []
+  level_labels = {"nhan_biet": "Nhận biết", "thong_hieu": "Thông hiểu", "van_dung": "Vận dụng"}
+  for idx, lv in enumerate(slot_levels, start=1):
+    cand = None
+    for q in by_level[lv]:
+      qid = str(q.get("id") or q.get("question") or id(q))
+      if qid not in used_ids:
+        cand = q
+        used_ids.add(qid)
+        break
+    if cand is None:
+      need_cnt = sum(1 for x in slot_levels if x == lv)
+      have_cnt = len(by_level[lv])
+      return (
+          [],
+          {"pool_available": len(pool), "selected_count": 0},
+          f"Kho câu hỏi chỉ có {have_cnt} câu mức {level_labels.get(lv, lv)} (cần {need_cnt} câu cho dải câu). Hãy chọn thêm chương/bài hoặc giảm số câu.",
+      )
+    q_copy = dict(cand)
+    q_copy["_range_slot"] = idx
+    q_copy["_range_level"] = lv
+    chosen.append(q_copy)
+
+  return chosen, {"pool_available": len(pool), "selected_count": len(chosen)}, ""
+
+
 def _build_variant(
     base_questions: list[dict],
     variant_code: str,
@@ -621,7 +719,19 @@ def generate_teacher_exams(config: dict) -> dict:
       }
 
   only_with_images = bool(config.get("only_with_images", False))
-  dang_cau_hoi = str(config.get("dang_cau_hoi") or "trac_nghiem").strip().lower()
+  raw_formats = config.get("formats") if isinstance(config.get("formats"), list) else []
+  raw_fmt_counts = config.get("format_counts") if isinstance(config.get("format_counts"), dict) else {}
+  clean_formats = [str(f).strip().lower() for f in raw_formats if str(f).strip().lower() in ("trac_nghiem", "dung_sai", "tra_loi_ngan")]
+  dang_cau_hoi = str(config.get("dang_cau_hoi") or (clean_formats[0] if len(clean_formats) == 1 else "trac_nghiem")).strip().lower()
+  if len(clean_formats) > 1 or raw_fmt_counts:
+    if len(clean_formats) == 1 and clean_formats[0] in raw_fmt_counts:
+      dang_cau_hoi = clean_formats[0]
+      so_cau = max(1, min(int(raw_fmt_counts.get(dang_cau_hoi) or so_cau), 40))
+    else:
+      dang_cau_hoi = "mixed"
+      config = {**config, "mixed_counts": raw_fmt_counts or config.get("mixed_counts") or {}}
+  level_mode = str(config.get("level_mode") or "count").strip().lower()
+  question_ranges = config.get("question_ranges") if isinstance(config.get("question_ranges"), list) else []
   shuffle_questions = bool(config.get("shuffle_questions", True))
   shuffle_options = bool(config.get("shuffle_options", True))
   sort_numeric_options = bool(config.get("sort_numeric_options", False))
@@ -681,6 +791,14 @@ def generate_teacher_exams(config: dict) -> dict:
         if q.get("position_warning")
     )
     qa_audit = audit_teacher_exam(papers_list, config)
+    allowed_fmts = set(clean_formats) if clean_formats else ({dang_cau_hoi} if dang_cau_hoi != "mixed" else None)
+    contract_ok, contract_errs = verify_exam_contract(
+        papers_list,
+        expected_total=len(base_chosen),
+        allowed_formats=allowed_fmts,
+        allowed_lops={lop} if lop else None,
+        question_ranges=question_ranges if (level_mode == "range" and question_ranges) else None,
+    )
     clean_title = sanitize_physics_text(title) or title
     batch_id = ""
     if bool(config.get("save_batch", True)) and config.get("teacher_id"):
@@ -803,22 +921,57 @@ def generate_teacher_exams(config: dict) -> dict:
         "matrix_summary": {"pool_available": 0, "selected_count": 0},
     }
 
-  chosen, matrix_summary = _select_questions_by_matrix(
-      pool,
-      so_cau=so_cau,
-      nb_pct=nb_pct,
-      th_pct=th_pct,
-      vd_pct=vd_pct,
-      nb_count=nb_cnt,
-      th_count=th_cnt,
-      vd_count=vd_cnt,
-      seed=seed,
-  )
+  if level_mode == "range" and question_ranges:
+    chosen, matrix_summary, range_err = _select_questions_by_ranges(
+        pool, so_cau=so_cau, question_ranges=question_ranges, seed=seed
+    )
+    if range_err or len(chosen) < so_cau:
+      return _finalize_response({
+          "status": "insufficient",
+          "message": range_err or f"Không đủ {so_cau} câu hỏi theo dải mức độ đã chọn.",
+          "papers": [],
+          "matrix_summary": matrix_summary,
+      })
+  else:
+    chosen, matrix_summary = _select_questions_by_matrix(
+        pool,
+        so_cau=so_cau,
+        nb_pct=nb_pct,
+        th_pct=th_pct,
+        vd_pct=vd_pct,
+        nb_count=nb_cnt,
+        th_count=th_cnt,
+        vd_count=vd_cnt,
+        seed=seed,
+    )
 
   papers = []
   for i in range(num_variants):
     v_code = str(start_code_int + i)
-    if variant_mode == "equivalent_pool" and len(pool) > len(chosen):
+    if level_mode == "range" and question_ranges:
+      v_base = [dict(q) for q in chosen]
+      if shuffle_questions:
+        # Đảo thứ tự câu nhưng giữ nguyên nhóm mức độ theo từng dải liên tiếp
+        vrng = random.Random(f"{seed}:range:{v_code}")
+        grouped = []
+        cur_grp = []
+        cur_lv = None
+        for q in v_base:
+          lv = q.get("_range_level") or _norm_level_key(str(q.get("muc_do") or ""))
+          if cur_lv is None or lv == cur_lv:
+            cur_grp.append(q)
+            cur_lv = lv
+          else:
+            vrng.shuffle(cur_grp)
+            grouped.extend(cur_grp)
+            cur_grp = [q]
+            cur_lv = lv
+        if cur_grp:
+          vrng.shuffle(cur_grp)
+          grouped.extend(cur_grp)
+        v_base = grouped
+      eff_shuffle_q = False
+    elif variant_mode == "equivalent_pool" and len(pool) > len(chosen):
       v_base, _ = _select_questions_by_matrix(
           pool,
           so_cau=so_cau,
@@ -830,13 +983,15 @@ def generate_teacher_exams(config: dict) -> dict:
           vd_count=vd_cnt,
           seed=f"{seed}:eq:{v_code}",
       )
+      eff_shuffle_q = shuffle_questions
     else:
       v_base = chosen
+      eff_shuffle_q = shuffle_questions
     papers.append(
         _build_variant(
             v_base,
             variant_code=v_code,
-            shuffle_questions=shuffle_questions,
+            shuffle_questions=eff_shuffle_q,
             shuffle_options=shuffle_options,
             sort_numeric_options=sort_numeric_options,
             lock_ds_order=lock_ds_order,
@@ -1230,7 +1385,25 @@ def _parse_exam_settings(config_json_str: str, scores_released: int = 0) -> dict
   mode = str(cfg.get("show_score_mode") or "hide_all").strip()
   if mode not in ("hide_all", "score_only", "score_and_answers"):
     mode = "hide_all"
-  released = bool(scores_released) or (mode == "score_and_answers")
+  assignment_mode = str(cfg.get("assignment_mode") or "in_class").strip().lower()
+  if assignment_mode not in ("in_class", "homework"):
+    assignment_mode = "in_class"
+  audience_mode = str(cfg.get("audience_mode") or ("by_class" if cfg.get("class_name") else "free")).strip().lower()
+  if audience_mode not in ("free", "by_class", "selected"):
+    audience_mode = "free"
+  open_at = str(cfg.get("open_at") or "").strip()
+  due_at = str(cfg.get("due_at") or "").strip()
+  allow_late = bool(cfg.get("allow_late", True))
+  reveal_after_due = bool(cfg.get("reveal_answers_after_due", assignment_mode == "homework"))
+  anti_tab_enabled = bool(cfg.get("anti_tab_enabled", assignment_mode == "in_class"))
+  now_utc = datetime.now(timezone.utc)
+  open_dt = _parse_iso_dt_vn(open_at)
+  due_dt = _parse_iso_dt_vn(due_at)
+  is_not_open_yet = bool(open_dt and now_utc < open_dt)
+  is_past_due = bool(due_dt and now_utc > due_dt)
+  released = bool(scores_released) or (mode == "score_and_answers") or (
+      assignment_mode == "homework" and reveal_after_due and is_past_due
+  )
   room_status = str(cfg.get("room_status") or "open").strip().lower()
   if room_status not in ("open", "waiting", "closed"):
     room_status = "open"
@@ -1238,17 +1411,13 @@ def _parse_exam_settings(config_json_str: str, scores_released: int = 0) -> dict
   is_waiting = room_status == "waiting"
   is_closed = room_status == "closed"
   if not is_waiting and not is_closed and scheduled_start_at:
-    try:
-      dt_str = scheduled_start_at
-      if len(dt_str) == 16 and "T" in dt_str:
-        dt_str += ":00+07:00"
-      elif "Z" not in dt_str and "+" not in dt_str[10:]:
-        dt_str += "+07:00"
-      sched_dt = datetime.fromisoformat(dt_str.replace("Z", "+00:00"))
-      if datetime.now(timezone.utc) < sched_dt.astimezone(timezone.utc):
-        is_waiting = True
-    except Exception:
-      pass
+    sched_dt = _parse_iso_dt_vn(scheduled_start_at)
+    if sched_dt and now_utc < sched_dt:
+      is_waiting = True
+  class_ids = cfg.get("class_ids") if isinstance(cfg.get("class_ids"), list) else []
+  if not class_ids and str(cfg.get("class_name") or "").strip():
+    class_ids = [str(cfg.get("class_name") or "").strip()]
+  allowed_students = cfg.get("allowed_students") if isinstance(cfg.get("allowed_students"), list) else []
   return {
       "show_score_mode": mode,
       "scores_released": released,
@@ -1260,10 +1429,21 @@ def _parse_exam_settings(config_json_str: str, scores_released: int = 0) -> dict
       "scheduled_start_at": scheduled_start_at,
       "is_waiting_room": is_waiting,
       "is_closed_room": is_closed,
-      "class_name": str(cfg.get("class_name") or "").strip(),
+      "class_name": str(cfg.get("class_name") or (class_ids[0] if class_ids else "")).strip(),
+      "class_ids": [str(x).strip() for x in class_ids if str(x).strip()],
+      "allowed_students": allowed_students,
       "roster_size": int(cfg.get("roster_size") or 0),
       "require_teacher_approval": bool(cfg.get("require_teacher_approval", False)),
       "is_archived": bool(cfg.get("is_archived", False)),
+      "assignment_mode": assignment_mode,
+      "audience_mode": audience_mode,
+      "open_at": open_at,
+      "due_at": due_at,
+      "allow_late": allow_late,
+      "reveal_answers_after_due": reveal_after_due,
+      "anti_tab_enabled": anti_tab_enabled,
+      "is_not_open_yet": is_not_open_yet,
+      "is_past_due": is_past_due,
   }
 
 
@@ -1276,6 +1456,9 @@ def _ensure_exam_submission_cols(conn):
         ("reload_count", "INTEGER NOT NULL DEFAULT 0"),
         ("draft_answers_json", "TEXT NOT NULL DEFAULT '{}'"),
         ("warning_cleared", "INTEGER NOT NULL DEFAULT 0"),
+        ("is_late", "INTEGER NOT NULL DEFAULT 0"),
+        ("late_minutes", "INTEGER NOT NULL DEFAULT 0"),
+        ("student_class_text", "TEXT NOT NULL DEFAULT ''"),
     ):
       if col_name not in cols:
         conn.execute(f"ALTER TABLE exam_submissions ADD COLUMN {col_name} {col_def}")
@@ -1289,12 +1472,14 @@ def set_teacher_exam_room_status(
     scheduled_start_at: str = "",
     add_minutes: int = 0,
     is_archived: bool | None = None,
+    due_at: str = "",
 ) -> dict:
   init_sqlite()
   code = (exam_code_id or "").strip().upper()
   rs_raw = str(room_status or "").strip().lower()
   rs = rs_raw if rs_raw in ("open", "waiting", "closed") else "open"
   sched = str(scheduled_start_at or "").strip()
+  new_due = str(due_at or "").strip()
   with _get_conn() as conn:
     row = conn.execute("SELECT config_json, duration_minutes FROM teacher_exams WHERE exam_code_id = ?", (code,)).fetchone()
     if not row:
@@ -1307,6 +1492,8 @@ def set_teacher_exam_room_status(
       cfg["room_status"] = rs
     if sched or rs == "open":
       cfg["scheduled_start_at"] = sched if rs == "waiting" else ""
+    if new_due:
+      cfg["due_at"] = new_due
     if is_archived is not None:
       cfg["is_archived"] = bool(is_archived)
     new_dur = int(row["duration_minutes"] or 45)
@@ -1368,9 +1555,19 @@ def publish_teacher_exam(
   if show_mode not in ("hide_all", "score_only", "score_and_answers"):
     show_mode = "hide_all"
   cfg["show_score_mode"] = show_mode
-  cfg["require_sbd"] = bool(cfg.get("require_sbd", True))
+  cfg["require_sbd"] = bool(cfg.get("require_sbd", False))
   cfg["random_variant"] = bool(cfg.get("random_variant", True))
   cfg["auto_submit_on_timeout"] = bool(cfg.get("auto_submit_on_timeout", True))
+  a_mode = str(cfg.get("assignment_mode") or "in_class").strip().lower()
+  cfg["assignment_mode"] = a_mode if a_mode in ("in_class", "homework") else "in_class"
+  aud_mode = str(cfg.get("audience_mode") or ("by_class" if cfg.get("class_name") or cfg.get("class_ids") else "free")).strip().lower()
+  cfg["audience_mode"] = aud_mode if aud_mode in ("free", "by_class", "selected") else "free"
+  cfg["open_at"] = str(cfg.get("open_at") or "").strip()
+  cfg["due_at"] = str(cfg.get("due_at") or "").strip()
+  cfg["allow_late"] = bool(cfg.get("allow_late", True))
+  cfg["reveal_answers_after_due"] = bool(cfg.get("reveal_answers_after_due", cfg["assignment_mode"] == "homework"))
+  cfg["anti_tab_enabled"] = bool(cfg.get("anti_tab_enabled", cfg["assignment_mode"] == "in_class"))
+  cfg["require_teacher_approval"] = bool(cfg.get("require_teacher_approval", False))
   released_int = 1 if show_mode == "score_and_answers" else 0
 
   with _get_conn() as conn:
@@ -1462,27 +1659,43 @@ def get_published_exam(exam_code_id: str, attempt_token: str = "") -> dict | Non
     settings = _parse_exam_settings(row["config_json"], row["scores_released"])
 
     roster_students = []
-    bound_cls = settings.get("class_name") or ""
-    if bound_cls:
+    classes_rosters = {}
+    aud_mode = settings.get("audience_mode") or "free"
+    target_classes = settings.get("class_ids") or ([settings.get("class_name")] if settings.get("class_name") else [])
+    if aud_mode in ("by_class", "selected") and target_classes:
       c_rows = conn.execute(
           "SELECT class_name, students_json FROM teacher_classes WHERE LOWER(TRIM(owner_username)) = ?",
           (str(row["created_by"] or "").strip().lower(),),
       ).fetchall()
-      target_k = _norm_class_key(bound_cls)
-      c_match = next((cr for cr in c_rows if _norm_class_key(cr["class_name"]) == target_k), None)
-      if c_match:
+      allowed_set = {str(x).strip() for x in (settings.get("allowed_students") or []) if str(x).strip()}
+      for tc in target_classes:
+        target_k = _norm_class_key(tc)
+        c_match = next((cr for cr in c_rows if _norm_class_key(cr["class_name"]) == target_k), None)
+        if not c_match:
+          continue
         try:
           raw_stus = json.loads(c_match["students_json"] or "[]")
         except Exception:
           raw_stus = []
+        cls_list = []
         for idx_s, s in enumerate(raw_stus, start=1):
-          if isinstance(s, dict) and s.get("student_name"):
-            roster_students.append({
-                "stt": idx_s,
-                "student_uid": str(s.get("student_uid") or ""),
-                "student_name": str(s.get("student_name") or ""),
-                "sbd": str(s.get("sbd") or ""),
-            })
+          if not isinstance(s, dict) or not s.get("student_name"):
+            continue
+          suid = str(s.get("student_uid") or "")
+          sname = str(s.get("student_name") or "")
+          if aud_mode == "selected" and allowed_set:
+            if suid not in allowed_set and _norm_text(sname) not in {_norm_text(a) for a in allowed_set}:
+              continue
+          item = {
+              "stt": idx_s,
+              "student_uid": suid,
+              "student_name": sname,
+              "sbd": str(s.get("sbd") or ""),
+              "class_name": str(c_match["class_name"] or tc),
+          }
+          cls_list.append(item)
+          roster_students.append(item)
+        classes_rosters[str(c_match["class_name"] or tc)] = cls_list
 
   locked_uids = [str(r["student_uid"]) for r in sub_locks if r["student_uid"]]
   locked_names = [_norm_text(r["student_name"] or "") for r in sub_locks if r["student_name"]]
@@ -1512,6 +1725,7 @@ def get_published_exam(exam_code_id: str, attempt_token: str = "") -> dict | Non
       "created_at": row["created_at"],
       "has_bound_roster": bool(roster_students),
       "roster_students": roster_students,
+      "classes_rosters": classes_rosters,
       "locked_student_uids": locked_uids,
       "locked_student_names": locked_names,
       **settings,
@@ -1565,32 +1779,57 @@ def start_published_exam_attempt(
           "code": 403,
           "message": "Bài kiểm tra chưa bắt đầu — Vui lòng chờ giáo viên mở phòng thi.",
       }
+    if settings.get("is_not_open_yet"):
+      return {
+          "status": "not_open_yet",
+          "code": 403,
+          "message": f"Bài chưa tới giờ mở ({settings.get('open_at')}). Vui lòng quay lại sau.",
+      }
+    if settings.get("is_past_due") and not settings.get("allow_late", True):
+      return {
+          "status": "past_due",
+          "code": 403,
+          "message": f"Đã quá hạn nộp bài ({settings.get('due_at')}) và bài này không cho phép nộp trễ.",
+      }
 
     s_name = (student_name or "").strip()
     s_cls = (student_class or settings.get("class_name") or "").strip()
     s_sbd = (student_sbd or "").strip()
     s_uid = (student_uid or "").strip()
 
-    bound_cls = settings.get("class_name") or ""
-    if bound_cls:
+    aud_mode = settings.get("audience_mode") or "free"
+    target_classes = settings.get("class_ids") or ([settings.get("class_name")] if settings.get("class_name") else [])
+    if aud_mode in ("by_class", "selected") and target_classes:
       c_rows = conn.execute(
           "SELECT class_name, students_json FROM teacher_classes WHERE LOWER(TRIM(owner_username)) = ?",
           (str(row["created_by"] or "").strip().lower(),),
       ).fetchall()
-      target_k = _norm_class_key(bound_cls)
-      c_match = next((cr for cr in c_rows if _norm_class_key(cr["class_name"]) == target_k), None)
-      if c_match:
-        roster = json.loads(c_match["students_json"] or "[]")
-        matched_stu = None
+      target_keys = {_norm_class_key(tc) for tc in target_classes}
+      if s_cls and _norm_class_key(s_cls) in target_keys:
+        matched_classes = [cr for cr in c_rows if _norm_class_key(cr["class_name"]) == _norm_class_key(s_cls)]
+      else:
+        matched_classes = [cr for cr in c_rows if _norm_class_key(cr["class_name"]) in target_keys]
+      matched_stu = None
+      matched_cls_name = s_cls
+      for cr in matched_classes:
+        roster = json.loads(cr["students_json"] or "[]")
         if s_uid:
           matched_stu = next((st for st in roster if str(st.get("student_uid") or "") == s_uid), None)
         if not matched_stu and s_name:
           matched_stu = next((st for st in roster if _norm_text(st.get("student_name") or "") == _norm_text(s_name)), None)
+        if matched_stu:
+          matched_cls_name = cr["class_name"]
+          break
+      if matched_classes:
         if not matched_stu:
-          return {"status": "error", "code": 400, "message": "Vui lòng chọn đúng tên của bạn trong danh sách lớp."}
+          return {"status": "error", "code": 400, "message": "Vui lòng chọn đúng tên của bạn trong danh sách."}
+        if aud_mode == "selected" and settings.get("allowed_students"):
+          allowed_set = {str(x).strip() for x in settings["allowed_students"] if str(x).strip()}
+          if str(matched_stu.get("student_uid") or "") not in allowed_set and _norm_text(matched_stu.get("student_name") or "") not in {_norm_text(a) for a in allowed_set}:
+            return {"status": "error", "code": 403, "message": "Bạn không nằm trong danh sách được giao bài này."}
         s_name = str(matched_stu.get("student_name") or s_name)
         s_uid = str(matched_stu.get("student_uid") or s_uid)
-        s_cls = c_match["class_name"]
+        s_cls = matched_cls_name
         if not s_sbd:
           s_sbd = str(matched_stu.get("sbd") or "")
 
@@ -1605,8 +1844,9 @@ def start_published_exam_attempt(
               "message": f"Học sinh {s_name} đang làm bài hoặc đã nộp trong phòng này. Nếu chọn nhầm, hãy nhờ giáo viên mở khóa.",
           }
     else:
-      if not s_name:
-        return {"status": "error", "code": 400, "message": "Vui lòng chọn hoặc nhập Họ và tên."}
+      words = [w for w in s_name.split() if w]
+      if len(words) < 2:
+        return {"status": "error", "code": 400, "message": "Vui lòng nhập đầy đủ họ và tên (tối thiểu 2 từ)."}
 
   raw_papers = json.loads(row["papers_json"] or "[]")
   if not raw_papers:
@@ -1876,19 +2116,29 @@ def submit_published_exam(
 
   total = max(1, len(qs))
   score_10 = round((total_points / total) * 10.0, 2)
-  now_iso = datetime.now(timezone.utc).isoformat()
+  now_utc = datetime.now(timezone.utc)
+  now_iso = now_utc.isoformat()
+  due_dt = _parse_iso_dt_vn(settings.get("due_at") or "")
+  is_late_int = 0
+  late_mins = 0
+  if due_dt and now_utc > due_dt:
+    is_late_int = 1
+    late_mins = max(1, int((now_utc - due_dt).total_seconds() // 60))
   s_name = sub_name or req_name or "Học sinh"
   s_cls = sub_cls or (student_class or "").strip()
+  s_cls_txt = (student_class or "").strip() if (settings.get("audience_mode") == "free") else ""
   s_sbd = sub_sbd or req_sbd
   v_used = str(chosen_paper.get("variant_code", ""))
 
   with _get_conn() as conn:
+    _ensure_exam_submission_cols(conn)
     cur = conn.execute(
         """
         UPDATE exam_submissions
         SET variant_code = ?, student_name = ?, student_class = ?, student_sbd = ?,
             status = 'submitted', score_10 = ?, correct_count = ?, total_questions = ?,
-            details_json = ?, submitted_at = ?, tab_leave_count = ?
+            details_json = ?, submitted_at = ?, tab_leave_count = ?,
+            is_late = ?, late_minutes = ?, student_class_text = ?
         WHERE id = ? AND status != 'submitted'
         """,
         (
@@ -1902,6 +2152,9 @@ def submit_published_exam(
             json.dumps(details, ensure_ascii=False),
             now_iso,
             max(0, int(tab_leave_count or 0)),
+            is_late_int,
+            late_mins,
+            s_cls_txt,
             int(existing_sub["id"]),
         ),
     )
@@ -1945,6 +2198,10 @@ def submit_published_exam(
       "attempt_token": tok,
       "show_score_mode": eff_mode,
       "scores_released": settings["scores_released"],
+      "is_late": bool(is_late_int),
+      "late_minutes": late_mins,
+      "assignment_mode": settings.get("assignment_mode", "in_class"),
+      "due_at": settings.get("due_at", ""),
   }
   if eff_mode == "hide_all":
     resp["message"] = "Bạn đã nộp bài thành công! Chờ giáo viên công bố điểm."
@@ -2807,7 +3064,10 @@ def list_teacher_exams_and_submissions(
         "COALESCE(s.tab_leave_count, 0) AS tab_leave_count, "
         "COALESCE(s.network_drop_count, 0) AS network_drop_count, "
         "COALESCE(s.reload_count, 0) AS reload_count, "
-        "COALESCE(s.warning_cleared, 0) AS warning_cleared"
+        "COALESCE(s.warning_cleared, 0) AS warning_cleared, "
+        "COALESCE(s.is_late, 0) AS is_late, "
+        "COALESCE(s.late_minutes, 0) AS late_minutes, "
+        "COALESCE(s.student_class_text, '') AS student_class_text"
     )
     if is_admin:
       if filter_code:
@@ -3048,7 +3308,7 @@ def _write_score_sheet_with_charts(
     elif st_code == "in_progress":
       st_label = "Đang làm"
     else:
-      st_label = "Đã nộp"
+      st_label = f"Nộp trễ ({int(s.get('late_minutes') or 1)} phút)" if s.get("is_late") else "Đúng hạn"
 
     is_done = st_code == "submitted"
     score_val = float(s.get("score_10")) if (is_done and s.get("score_10") is not None) else ""
@@ -3356,16 +3616,20 @@ def save_teacher_profile(username: str, profile: dict) -> dict:
   init_sqlite()
   uname = str(username or "giaovien").strip().lower() or "giaovien"
   key = f"teacher_profile_{uname}"
+  existing = get_teacher_profile(uname)
+  prof_completed = 1 if int(profile.get("profile_completed", 1) or 0) else 0
+  onb_val = profile.get("onboarding_done", existing.get("onboarding_done", 0))
+  onb_done = 1 if int(onb_val or 0) else 0
   clean = {
       "salutation": str(profile.get("salutation") or "Thầy").strip() or "Thầy",
       "full_name": str(profile.get("full_name") or "").strip(),
       "age_group": str(profile.get("age_group") or "35_45").strip(),
       "teaching_level": str(profile.get("teaching_level") or "thpt").strip(),
       "default_grade": str(profile.get("default_grade") or "10").strip(),
-      "department": str(profile.get("department") or "").strip(),
-      "school_name": str(profile.get("school_name") or "").strip(),
       "theme": "dark" if str(profile.get("theme") or "").strip() == "dark" else "light",
       "font_size": "large" if str(profile.get("font_size") or "").strip() == "large" else "standard",
+      "profile_completed": prof_completed,
+      "onboarding_done": onb_done,
   }
   now_iso = datetime.now(timezone.utc).isoformat()
   with _get_conn() as conn:

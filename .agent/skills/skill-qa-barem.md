@@ -12,7 +12,7 @@
   - Một khối lớp chỉ được đánh dấu **`Đạt`** khi có **$\ge 80$ câu hỏi thực tế** VÀ **đủ cả 3 dạng** (`trac_nghiem > 0`, `dung_sai > 0`, `tra_loi_ngan > 0`). Thiếu số lượng hoặc dạng nào phải cảnh báo rõ.
   - Đủ 9 trường metadata chuẩn Unicode NFC; ảnh trong `images/` dùng ASCII slug sạch và `0` link ảnh gãy.
 - **Checklist nghiệm thu hồi quy hợp nhất (trên `http://127.0.0.1:8000`):**
-  1. *Biên dịch & Cổng kiểm định tự động:* Vượt qua `python -m py_compile` cho mọi `.py` bị sửa, `node --check` cho `sw.js` + JS tách từ `index.html`, và chạy `wf-06-automated-security-and-e2e-gate.md` (`python -u verify_system_gates.py` đạt `17/17` cổng `PASS`).
+  1. *Biên dịch & Cổng kiểm định tự động:* Vượt qua `python -m py_compile` cho mọi `.py` bị sửa, `node --check` cho `sw.js` + JS tách từ `index.html`, và chạy `wf-06-automated-security-and-e2e-gate.md` (`python -u verify_system_gates.py --quick` mặc định; chỉ chạy đủ `17/17` cổng khi tách `index.html`, đổi lớn lõi RAG/SQLite hoặc nghiệm thu phát hành).
   2. *Hồi quy 7 Khối lớp (`6 -> 12`):* `/api/textbooks/resolve` và `/api/retrieve` từng lớp `6..12` phải khớp `PAGE_OFFSETS` (`HTTP 200`), trả link `#page=<pdf_page>` đúng và cô lập khối lớp (`0` rò rỉ chéo lớp/ảnh).
   3. *Chặn Xã giao & Ngoài phạm vi:* Chào hỏi ngắn (`"xin chào"`, `"chào bạn"`) trả lời tự nhiên 1–2 câu không bung RAG/ảnh; mã lập trình hoặc ngoài Vật lý bị chặn (`out_of_scope`) dưới ngưỡng `OUT_OF_SCOPE_THRESHOLD` (mặc định `0.55`, phạm vi `0.30–0.85`).
   4. *Phân quyền & Phòng thi Azota:* Tách biệt 3 vai trò (`student`, `teacher`, `admin`), `/api/admin/*` & `/api/teacher/*` chặn request không có token (`401`/`403`); thí sinh nộp bài `/exam/<exam_code>` ở chế độ `hide_all` không lộ điểm/đáp án; dọn sạch bản ghi test tạm trong SQLite.

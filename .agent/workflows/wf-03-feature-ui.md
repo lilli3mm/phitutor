@@ -11,7 +11,7 @@
 ---
 
 ## Quy chuẩn 3 Giao diện (`thcs` / `thpt` / `uni`)
-- **Logo & Thành tích:** Thống nhất mục **Thành tích học tập** giữa các khối; giữ **logo sạch** (không gắn nút `×` đè lên logo, và **không để vòng nền trắng/kem chói sau logo khi bật chế độ tối** — dùng khung tối thanh lịch với ánh viền xanh dương nhẹ).
+- **Logo & Thành tích:** Giữ **logo sạch** (không gắn nút `×` đè lên logo, và **không để vòng nền trắng/kem chói sau logo khi bật chế độ tối** — dùng khung tối thanh lịch với ánh viền xanh dương nhẹ). *(Ghi chú: đã chốt bỏ mục `Thành tích học tập` trên giao diện Học sinh, hiện trên `index.html` vẫn còn `#studentProgressModal` / `navLabel-progress` — chưa triển khai xóa trên code.)*
 - **Nhãn & Nút thống nhất:** Bỏ các nhãn/chức năng thừa **Đảo vai / Đồng hành**; không lặp nút `Tra cứu nhanh` trong khu vực Luyện tập; thống nhất tên gọi `Luyện tập & Sửa lỗi` (THCS) và `Luyện tập & Ôn tập` (THPT / Sinh viên).
 - **Sắc xanh PhiTutor & phân hóa 3 độ tuổi (cả nền sáng & nền tối):**
   - `thcs` (Lớp 6–9): Tươi sáng, thân thiện (`#0284C7` nền sáng / `#38BDF8` nền tối), bo góc mềm mại, lời chào gần gũi, dùng **`Chủ đề`** / **`Tất cả bài trong chủ đề`**, nhãn **`Kho kiến thức (6–9)`**.
