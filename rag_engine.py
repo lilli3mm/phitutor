@@ -3471,10 +3471,20 @@ def retrieve_context(
   is_cosine = False
   offline_fallback_triggered = bool(offline_only)
 
+  local_nodes_list, _ = _get_local_nodes_index()
+  mmkg_total = len(local_nodes_list)
+  gemini_ready = (
+      gemini_col is not None
+      and gemini_total > 0
+      and (
+          (legacy_total > 0 and gemini_total >= legacy_total)
+          or (mmkg_total > 0 and gemini_total >= int(0.98 * mmkg_total))
+      )
+  )
+
   if (
       not offline_only
-      and gemini_col is not None
-      and gemini_total > 0
+      and gemini_ready
       and embed_keys
   ):
     for ek in embed_keys:
@@ -3504,8 +3514,12 @@ def retrieve_context(
               raise
           else:
             raise
-        engine_mode = EMBEDDING_MODEL
-        is_cosine = True
+        if not raw_results or not raw_results.get("ids") or not raw_results["ids"][0]:
+          raw_results = None
+          is_cosine = False
+        else:
+          engine_mode = EMBEDDING_MODEL
+          is_cosine = True
         break
       except Exception as exc:
         raw_results = None

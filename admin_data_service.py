@@ -320,7 +320,11 @@ def get_admin_stats() -> dict:
       if disp.startswith("Chương ") and not grouped_chapters[key]["chapter"].startswith("Chương "):
         grouped_chapters[key]["chapter"] = disp
 
-  by_chapter = sorted(grouped_chapters.values(), key=_chapter_sort_key)[:40]
+  filtered_chapters = [
+      item for item in grouped_chapters.values()
+      if not ("mở đầu" in item["chapter"].lower() and item["quiz_count"] == 0)
+  ]
+  by_chapter = sorted(filtered_chapters, key=_chapter_sort_key)[:40]
 
   by_format = Counter(
       (str(q.get("dang_cau_hoi") or "trac_nghiem").strip()) for q in quiz_bank

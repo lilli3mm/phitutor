@@ -1,11 +1,11 @@
 # CODE_MAP.md — Bản đồ Mỏ neo Toàn dự án PhiTutor
 
 > **Mục đích:** Định vị nhanh theo **Tên hàm / Class / ID + Dải dòng** (không đọc cả tệp lớn).
-> **Cập nhật lần cuối:** 17/12/2026 (đồng bộ theo thực tế tệp nguồn bằng `sync-map.md`).
+> **Cập nhật lần cuối:** 18/12/2026 (đồng bộ theo thực tế tệp nguồn & ChromaDB).
 
 ---
 
-## 1. Frontend SPA (`index.html` — 22.162 dòng)
+## 1. Frontend SPA (`index.html` — 16.436 dòng)
 
 * **Cấu trúc khối chính:**
   * `<style>`: `L25–L3095` (gồm CSS nền + theme sáng/tối).
@@ -48,7 +48,7 @@
 1. `app.py` cấu hình `static_folder=os.path.join(BASE_DIR, "static"), static_url_path="/static"` (`L128–L132`) kèm `block_sensitive_static_paths` (`L172–L185`) chặn tuyệt đối `.env`, `*.py`, `*.sqlite3*`, `*.json` dữ liệu, `storage/`, `chroma_db/`, `scratch/`.
 2. `180+` inline `on*=` handlers (`onclick=`, `onchange=`, `onsubmit=`) đòi hỏi hàm nằm trên `window.*` (không dùng ES Module thô).
 3. Biến toàn cục (`state`, `API_BASE`, `KNOWLEDGE_BASE`) dùng chung xuyên workspace; khối bootstrap cuối `<body>` phải nạp sau cùng.
-4. `sw.js` (`CACHE_NAME = "phitutor-v29"`): khi sửa `index.html` hoặc tài nguyên frontend cần tăng `CACHE_NAME`.
+4. `sw.js` (`CACHE_NAME = "phitutor-v37"`): khi sửa `index.html` hoặc tài nguyên frontend cần tăng `CACHE_NAME`.
 5. `marked.min.js` không có `defer`, còn `katex`/`auto-render`/`mammoth` có `defer`.
 6. Mọi thay đổi `index.html` cần đối chiếu lại assertion trong `verify_system_gates.py`.
 
@@ -56,7 +56,7 @@
 
 ## 2. Backend Python (`*.py`)
 
-### 2.1. `app.py` (2.296 dòng)
+### 2.1. `app.py` (2.337 dòng)
 * **Khởi tạo, CORS & Bảo mật:** `app = Flask(...)` (`L128–L132`), `add_cors_headers` (`L138–L147`), `block_sensitive_static_paths` (`L172–L185`), `require_admin` (`L259–L269`), `require_teacher_or_admin` (`L272–L282`).
 * **Giao diện & Tài nguyên tĩnh:** `serve_index` (`/`, `/chat`, `/teacher`, `/admin` `L300–L301`), `serve_exam_page` (`/exam/<exam_code_id>` `L305–L307`), `serve_manifest` (`L311–L315`), `serve_sw` (`L319–L326`), `serve_logo` (`L330–L332`), `serve_icon_192` (`L335–L339`), `serve_icon_512` (`L342–L346`), `serve_favicon` (`L350–L357`), `serve_sgk_images` (`L367–L369`), `serve_textbooks_pdf` (`L372–L375`).
 * **Textbook & RAG/Chat:** `api_textbooks_resolve` (`L378–L383`), `api_textbooks_page` (`L386–L434`), `api_textbooks_page_image` (`L437–L470`), `api_judge_evaluate` (`L473–L516`), `health_check` (`L519–L529`), `_answer_teacher_assistant` (`L573–L699`), `chat_endpoint` (`L702–L779`), `chat_log_endpoint` (`L782–L813`), `retrieve_endpoint` (`L816–L835`).
@@ -64,7 +64,7 @@
 * **Feedback & Auth:** `feedback_endpoint` (`L999–L1059`), `feedback_update_endpoint` (`L1062–L1078`), `chat_sessions_endpoint` (`L1207–L1222`), `auth_register_endpoint` (`L1225–L1247`), `auth_login_endpoint` (`L1250–L1279`), `auth_me_endpoint` (`L1287–L1298`), `auth_grade_endpoint` (`L1337–L1356`), `auth_google_endpoint` (`L1359–L1385`).
 * **Admin, Teacher & Exam:** `admin_stats_endpoint` (`L1425–L1431`), `admin_sync_dataset_endpoint` (`L1434–L1468`), `admin_settings_endpoint` (`L1572–L1578`), `admin_users_endpoint` (`L1581–L1600`), `admin_models_endpoint` (`L1713–L1803`), `teacher_exams_generate_endpoint` (`L1821–L1828`), `teacher_exams_publish_endpoint` (`L1899–L1920`), `teacher_classes_parse_excel_endpoint` (`L2017–L2032`), `teacher_classes_endpoint` (`L2035–L2068`), `teacher_room_status_endpoint` (`L2071–L2082`), `teacher_room_attempt_action_endpoint` (`L2085–L2094`), `teacher_export_scores_xlsx_endpoint` (`L2111–L2129`), `teacher_profile_endpoint` (`L2132–L2141`), `student_exam_get_endpoint` (`L2166–L2174`), `student_exam_start_endpoint` (`L2177–L2189`), `student_exam_event_endpoint` (`L2192–L2201`), `student_exam_submit_endpoint` (`L2204–L2218`), `student_exam_result_endpoint` (`L2221–L2227`).
 
-### 2.2. `rag_engine.py` (5.800 dòng)
+### 2.2. `rag_engine.py` (5.870 dòng)
 * **System Prompt & Chroma:** `load_tutor_system_instruction`, `rebind_chroma_collections` (`L289+`), `get_legacy_collection`, `ensure_gemini_collection`.
 * **Guardrails & Ý định:** `_detect_syllabus_summary_query`, `_is_non_physics_khtn_query`, `_is_physics_record`, `_detect_unsafe_physics_experiment`, `check_input_guardrail` (`L1333–L1371`), `check_output_guardrail`, `classify_social_greeting`, `_is_physics_or_greeting`, `_is_roleplay_answer_trap_with_physics`, `detect_interactive_quiz_intent`.
 * **Trang SGK & Ảnh:** `extract_requested_page_and_grade`, `init_textbook_page_offsets`, `compute_exact_pdf_page`, `resolve_textbook_pdf`, `_is_mismatched_crop_image`, `_find_crop_images`, `_should_attach_sgk_image_for_chat`.
@@ -88,10 +88,10 @@
 ---
 
 ## 3. Cấu hình PWA, Prompts & Dữ liệu
-* **`sw.js` (152 dòng):** `CACHE_NAME = "phitutor-v29"` (`L1`), `APP_SHELL_URLS` (`L3–L10`), `CDN_STATIC_URLS` (`L12–L18`), `install` (`L21`), `activate` (`L34`), `fetch` (`L79`).
+* **`sw.js` (152 dòng):** `CACHE_NAME = "phitutor-v37"` (`L1`), `APP_SHELL_URLS` (`L3–L10`), `CDN_STATIC_URLS` (`L12–L18`), `install` (`L21`), `activate` (`L34`), `fetch` (`L79`).
 * **`config/`:** `cognitive_rubric.json` (thước đo 3 mức độ + NL1–NL3), `exam_templates.json` (4 khuôn cấu trúc đề chuẩn).
 * **`prompts/`:** `prompts/tutor_system.md` (runtime nạp Phần A).
 * **`.agent/`:** `TEAM_CHARTER.md`, 5 agents (`01`–`05`), 7 skills (`skill-*`), 7 workflows (`strict_engineering_cycle.md`, `wf-01`..`wf-06`, `sync-map.md`).
-* **`mmkg_dataset.json`:** Dict `['nodes', 'eval_samples', 'unanswerable_samples']`.
-* **`chroma_db/`:** 2 collections — `vat_ly_canh_dieu` (`2.779` vectors chuẩn `L*_STT*`), `vat_ly_canh_dieu_gemini` (`0` vectors, đã dọn sạch `stt_*` cũ chờ nhúng lại `2.779` nút chuẩn).
+* **`mmkg_dataset.json`:** Dict `['nodes', 'eval_samples', 'unanswerable_samples']` (`2.780` nodes, `2.281` eval_samples, `18` unanswerable_samples).
+* **`chroma_db/`:** 2 collections — `vat_ly_canh_dieu` (`2.720` vectors sau khi dọn 59 ID thừa; 60 ID mới như `L12-C4-DS01..10` sẽ bổ sung khi đồng bộ lại embedding sau reset quota ngày), `vat_ly_canh_dieu_gemini` (`170` vectors — đang tạm chờ reset quota ngày; `retrieve_context()` tự động fallback sang `vat_ly_canh_dieu` khi chưa đủ).
 * **`storage/phitutor.sqlite3` (19 bảng):** `admin_sessions`, `app_settings`, `auth_sessions`, `chat_logs`, `chat_sessions`, `exam_reference_items`, `exam_reference_sources`, `exam_reference_structures`, `exam_submissions`, `feedback_logs`, `password_reset_otps`, `quiz_attempts`, `sqlite_sequence`, `system_settings`, `teacher_classes`, `teacher_exams`, `teacher_sessions`, `users`, `wrong_questions`.

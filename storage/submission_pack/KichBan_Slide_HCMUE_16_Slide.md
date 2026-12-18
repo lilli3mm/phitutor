@@ -51,7 +51,7 @@
 ## SLIDE 4 — Kiến trúc tổng thể hệ thống PhiTutor
 - **Tiêu đề & Người trình bày:** **KIẾN TRÚC TỔNG THỂ HỆ THỐNG PHITUTOR** — *Người trình bày:* `[CẦN BỔ SUNG: Thành viên 1]`
 - **Nội dung cô đọng trên slide:**
-  - **Frontend PWA:** `index.html` (16.433 dòng), `sw.js` (`phitutor-v29`), Responsive Desktop & Mobile.
+  - **Frontend PWA:** `index.html` (16.436 dòng), `sw.js` (`phitutor-v37`), Responsive Desktop & Mobile.
   - **Backend API:** Flask (`app.py`), phân quyền RBAC (Học sinh / Giáo viên / Admin), bảo vệ `/static/`.
   - **Lõi AI & Lưu trữ:** Pipeline RAG 5 cổng (`rag_engine.py`), `ChromaDB`, `mmkg_dataset.json`, `SQLite` (21 bảng).
 - **Lời dẫn thuyết trình (Speaker Notes) `[1:40 – 2:20 | 40 giây]`:**
@@ -77,9 +77,9 @@
 ## SLIDE 6 — Tiền xử lý, làm sạch Unicode, công thức & chuẩn hóa ảnh crop
 - **Tiêu đề & Người trình bày:** **TIỀN XỬ LÝ DỮ LIỆU, LATEX & CHUẨN HÓA ẢNH CROP** — *Người trình bày:* `[CẦN BỔ SUNG: Thành viên 2]`
 - **Nội dung cô đọng trên slide:**
-  - **Unicode NFC sạch 100%:** `0` bản ghi lỗi tách dấu NFD trên toàn bộ `2.484` câu hỏi.
+  - **Unicode NFC sạch 100%:** `0` bản ghi lỗi tách dấu NFD trên toàn bộ `2.451` câu hỏi.
   - **Chuẩn hóa LaTeX:** Bọc công thức và đơn vị trong `$...$` / `$$...$$`, kiểm tra đóng/mở cặp thẻ.
-  - **Ảnh minh họa (`images/`):** `2.391` ảnh `.png` (`180,04 MB`), `1.393` ảnh `_crop_`, **0 link gãy** (`2.255/2.255` đường dẫn tương đối hợp lệ).
+  - **Ảnh minh họa (`images/`):** `2.391` ảnh `.png` (`180,04 MB`), `1.393` ảnh `_crop_`, **0 link gãy** (`4.448 / 4.448` khớp tệp thật).
 - **Lời dẫn thuyết trình (Speaker Notes) `[2:55 – 3:35 | 40 giây]`:**
   > Ở bước tiền xử lý, nhóm tập trung vào ba điểm: Thứ nhất, chuẩn hóa 100% văn bản tiếng Việt sang mã dựng sẵn NFC để không bị lỗi tìm kiếm. Thứ hai, đưa toàn bộ công thức vật lí về chuẩn LaTeX đồng nhất. Thứ ba, cắt gọn gần 1.400 hình vẽ, đồ thị từ SGK thành các tệp PNG không dấu và gắn bằng đường dẫn tương đối—kiểm tra thực tế đạt 0 đường dẫn gãy.
 - **Prompt tạo hình ảnh minh họa (Gemini Image):**
@@ -90,11 +90,11 @@
 ## SLIDE 7 — Thống kê bộ dữ liệu thực tế
 - **Tiêu đề & Người trình bày:** **THỐNG KÊ BỘ DỮ LIỆU THỰC TẾ (`mmkg_dataset.json`)** — *Người trình bày:* `[CẦN BỔ SUNG: Thành viên 2]`
 - **Nội dung cô đọng trên slide:**
-  - **Tổng quy mô:** **2.813** nút tri thức (**329** lý thuyết phủ 33 chương/96 bài + **2.484** câu hỏi).
-  - **Đạt chuẩn đề bài:** Tổng `2.484 >= 600` câu; **7/7 khối lớp đều >= 80 câu** (thấp nhất Lớp 6: `142` câu; cao nhất Lớp 8: `542` câu).
-  - **Phân bố 3 dạng & 3 mức độ:** TN `1.310` (52,7%) · ĐS `677` (27,3%) · TLN `497` (20,0%) | NB `1.260` · TH `588` · VD `636`.
+  - **Tổng quy mô:** **2.780** nút sạch (**`0` trùng lặp** sau khi loại 33 bản sao Lớp 7, 8, 11; gồm **329** lý thuyết + **2.451** câu hỏi).
+  - **Phân bố từng lớp (tổng nút):** L6 (`183`) · L7 (`348`) · L8 (`561`) · L9 (`468`) · L10 (`448`) · L11 (`421`) · L12 (`351`); **7/7 lớp đều >= 80 câu hỏi**.
+  - **Phân bố 3 dạng & 3 mức độ:** TN `1.310` (53,4%) · ĐS `675` (27,5%) · TLN `466` (19,0%) | NB `1.243` · TH `586` · VD `622`.
 - **Lời dẫn thuyết trình (Speaker Notes) `[3:35 – 4:15 | 40 giây]`:**
-  > Trên màn hình là số liệu thống kê thật từ hệ thống: chúng em có tổng cộng 2.813 nút tri thức, trong đó 2.484 câu hỏi—gấp hơn 4 lần ngưỡng 600 câu của đề bài. Cả 7 khối lớp từ 6 đến 12 đều vượt xa mốc 80 câu mỗi lớp, phân bổ cân đối cả 3 dạng câu hỏi mới và 3 mức độ nhận thức từ Nhận biết đến Vận dụng.
+  > Trên màn hình là số liệu thống kê thật từ hệ thống: chúng em có tổng cộng 2.780 nút tri thức sạch (0 trùng lặp), trong đó 2.451 câu hỏi—gấp hơn 4 lần ngưỡng 600 câu của đề bài. Cả 7 khối lớp từ 6 đến 12 đều vượt xa mốc 80 câu mỗi lớp, phân bổ cân đối cả 3 dạng câu hỏi mới và 3 mức độ nhận thức từ Nhận biết đến Vận dụng.
 - **Prompt tạo hình ảnh minh họa (Gemini Image):**
   > `Flat academic data visualization illustration, 16:9 aspect ratio, clean white background, clean bar chart with 7 ascending bars and a donut chart beside it representing dataset distribution, strictly Cerulean Blue (#007BA7) and Jasper Red (#D73B3E), crisp minimalist flat vector, no numbers or text.`
 
@@ -103,8 +103,8 @@
 ## SLIDE 8 — Khó khăn khi xử lý dữ liệu & Cách giải quyết *(Câu 3c)*
 - **Tiêu đề & Người trình bày:** **KHÓ KHĂN XỬ LÝ DỮ LIỆU & CÁCH GIẢI QUYẾT** — *Người trình bày:* `[CẦN BỔ SUNG: Thành viên 2]`
 - **Nội dung cô đọng trên slide:**
-  - **Nhãn Chương vs Chủ đề THCS:** Lớp 6–9 lẫn tên chương/chủ đề rời → Chuẩn hóa ánh xạ & khóa nhãn trong prompt.
-  - **Lỗi cấu trúc Đúng/Sai & thiếu metadata:** `36` câu Lớp 11 thiếu `lop/chuong`, `80` câu ĐS Lớp 9 dính dòng → Viết script tự động sửa đạt `97,58%` đủ `metadata_9`.
+  - **Chuẩn hóa nhãn `Chương / Chủ đề`:** Đã gộp các nhãn tách lẻ Lớp 6 (`Dụng cụ đo`, `Biển báo`, `Phép đo`, `Hành tinh`, `Lực`, `Năng lượng`...) về đúng tên chương SGK Cánh Diều ở cả `mmkg_dataset.json` lẫn `vatly_cd_2000.xlsx`.
+  - **Loại trùng lặp & lỗi cấu trúc:** Loại bỏ `33` bản sao trùng lặp ở Lớp 7, 8, 11 (còn `2.780` nút sạch), khôi phục `36` câu Lớp 11 thiếu metadata và tách dòng `80` câu Đúng/Sai Lớp 9.
   - **Ảnh mồ côi & thiếu ảnh:** `4` câu nhắc đồ thị thiếu ảnh + `1.409` ảnh chưa gắn → Lập danh sách đối chiếu SGK & script lọc ảnh.
 - **Lời dẫn thuyết trình (Speaker Notes) `[4:15 – 4:55 | 40 giây]`:**
   > Trong quá trình xử lý dữ liệu, nhóm gặp 3 khó khăn lớn: Một là sự bất đồng bộ giữa nhãn 'Chủ đề' ở THCS và 'Chương' ở THPT. Hai là phát hiện 36 câu lớp 11 khuyết siêu dữ liệu và 80 câu Đúng/Sai lớp 9 bị dính liền 4 ý a/b/c/d—nhóm đã viết script chuẩn hóa tự động xử lý dứt điểm. Ba là còn 4 câu hỏi nhắc đồ thị chưa gắn ảnh đang được lập danh sách đối chiếu thủ công với SGK.
@@ -118,7 +118,7 @@
 - **Nội dung cô đọng trên slide:**
   - **Structural Chunking:** Chia theo từng mục lý thuyết & từng nút câu hỏi trọn vẹn (không cắt ngang công thức).
   - **Bộ Metadata đầy đủ:** `mon`, `bo_sach`, `lop`, `chuong`, `bai`, `trang`, `dang_cau_hoi`, `muc_do`, `duong_dan_anh`.
-  - **ChromaDB 2 tầng:** Đích `vat_ly_canh_dieu_gemini` (`gemini-embedding-001`, `768d`) & dự phòng `vat_ly_canh_dieu` (`2.779` vector, `384d`).
+  - **ChromaDB 2 tầng:** Đích `vat_ly_canh_dieu_gemini` (`gemini-embedding-001`, `768d`, đã nạp `420` vector) & dự phòng `vat_ly_canh_dieu` (`2.720` vector, `384d`).
 - **Lời dẫn thuyết trình (Speaker Notes) `[4:55 – 5:35 | 40 giây]`:**
   > Thay vì cắt văn bản theo số ký tự dễ làm đứt công thức, chúng em chia chunk theo cấu trúc bài học của SGK, đi kèm bộ siêu dữ liệu đầy đủ để lọc cứng theo từng khối lớp. Về kho vector ChromaDB, hệ thống thiết kế embedding tiếng Việt `gemini-embedding-001` 768 chiều kèm cơ chế dự phòng tự động sang collection 384 chiều để đảm bảo luôn truy xuất ổn định.
 - **Prompt tạo hình ảnh minh họa (Gemini Image):**
@@ -144,7 +144,7 @@
 - **Nội dung cô đọng trên slide:**
   - **`retrieval_only` (`n=60`):** `Hit Rate@5 = 91,67%` | `MRR = 0,8242`.
   - **`full` (`n=60`):** `Hit Rate@5 = 90,00%` | `MRR = 0,7136` | `Tương đồng ngữ nghĩa = 84,85%` | `Trung thực SGK = 81,36%` | `Khả thi = 82,76%`.
-  - **Điểm yếu cần cải thiện:** Lớp 8–9–11–12 đạt `87%–96%`, nhưng Lớp 6–7 còn thấp (`53,8%–69,6%`) do câu hỏi phụ thuộc ảnh và đang dùng kho fallback `384d`.
+  - **Điểm yếu cần cải thiện:** Lớp 8–9–11–12 đạt `87%–96%`, nhưng Lớp 6–7 còn thấp (`53,8%–69,6%`) do câu hỏi phụ thuộc ảnh và `vat_ly_canh_dieu_gemini` (`768d`) mới nạp `420/2.780` vector nên đang fallback sang `vat_ly_canh_dieu` (`384d`).
 - **Lời dẫn thuyết trình (Speaker Notes) `[6:15 – 6:55 | 40 giây]`:**
   > Nhóm đã chạy kiểm định tự động trên 60 truy vấn phủ đều 7 khối lớp. Kết quả truy xuất đạt `Hit Rate@5` 91,67% và `MRR` 0,8242; ở chế độ đầy đủ đạt độ khả thi tổng hợp 82,76%. Phân tích sâu cho thấy khối 8 đến 12 đạt chất lượng rất cao, còn khối 6 và 7 bị kéo xuống do câu hỏi ngắn phụ thuộc đồ thị và chưa dựng xong kho vector 768 chiều—đây là ưu tiên khắc phục số 1 của nhóm.
 - **Prompt tạo hình ảnh minh họa (Gemini Image):**
@@ -168,8 +168,8 @@
 ## SLIDE 13 — Giao diện Giáo viên 4 Tab
 - **Tiêu đề & Người trình bày:** **GIAO DIỆN GIÁO VIÊN: QUY TRÌNH KHÉP KÍN 4 TAB** — *Người trình bày:* `[CẦN BỔ SUNG: Thành viên 4]`
 - **Nội dung cô đọng trên slide:**
-  - **1. Lớp học:** Nhập Excel tự nhận cột `Họ và tên`, giữ điểm cũ nhờ `student_uid`.
-  - **2. Tạo đề:** Chọn lớp/chương/3 dạng/ma trận mức độ, đảo câu & đảo đáp án chuẩn, xuất Word/PDF.
+  - **Trải nghiệm mở đầu & Cá nhân hóa:** Modal **Hướng dẫn 4 thẻ khớp 4 tab** (tự lưu `onboarding_done = 1`) và **hiển thị danh xưng động** (`Thầy`/`Cô`/`Không hiển thị`).
+  - **1. Lớp học & 2. Tạo đề:** Nhập Excel giữ `student_uid`; chọn lớp/chương/3 dạng/ma trận mức độ, đảo câu & đáp án chuẩn, xuất Word/PDF.
   - **3. Phòng thi & 4. Bảng điểm:** Thi tại lớp hoặc BTVN, tách riêng bài `Tự do`, phổ điểm 5 mức, xuất Excel.
 - **Lời dẫn thuyết trình (Speaker Notes) `[7:30 – 8:05 | 35 giây]`:**
   > Đối với Giáo viên, toàn bộ nghiệp vụ được gom gọn trong 4 tab trực quan: Tab 1 nhập lớp từ Excel mà không lo mất điểm khi sửa tên; Tab 2 tạo đề và đảo câu, đảo đáp án xuất Word/PDF trong vài giây; Tab 3 mở phòng thi trực tuyến; và Tab 4 xem phổ điểm, xuất bảng điểm Excel chuyên nghiệp.
@@ -182,8 +182,8 @@
 - **Tiêu đề & Người trình bày:** **ĐIỂM NHẤN: BÀI VỀ NHÀ (NỘP TRỄ) & TRỢ LÝ AI GIÁO VIÊN** — *Người trình bày:* `[CẦN BỔ SUNG: Thành viên 4]`
 - **Nội dung cô đọng trên slide:**
   - **Phòng thi thông minh:** Hỗ trợ `Bài tập về nhà` (mở từ/hạn nộp/cho nộp trễ/gia hạn, ghi `Nộp trễ X phút`), phân biệt `Rời tab` vs `Rớt mạng`.
-  - **Trợ lý AI Giáo viên tách biệt:** Router 2 tầng (`~0,1s` cho thống kê SQLite), 3 trụ cột (hướng dẫn 4 tab, tóm tắt số liệu thật, soạn tin Zalo).
-  - **Khóa cứng an toàn:** Không giải bài Vật lí thay GV, không tự ý sửa/xóa điểm.
+  - **Trợ lý AI Giáo viên tách biệt:** Router 2 tầng, **6 intent** (`~0,1s` cho thống kê SQLite), 3 trụ cột (hướng dẫn 4 tab, tóm tắt số liệu thật, soạn tin Zalo).
+  - **Khóa cứng an toàn:** Tuyệt đối **không giải bài tập Vật lí** thay GV, không tự ý sửa/xóa điểm.
 - **Lời dẫn thuyết trình (Speaker Notes) `[8:05 – 8:45 | 40 giây]`:**
   > Hai điểm nhấn thiết kế nổi bật của nhóm là: Thứ nhất, chế độ Bài tập về nhà cho phép nộp trễ có ghi nhận số phút và phân biệt rõ học sinh rớt mạng với chuyển tab gian lận. Thứ hai, chúng em tách riêng một Trợ lý AI cho Giáo viên: trả lời thống kê lớp học trong 0,1 giây từ SQLite, soạn nhanh thông báo Zalo, và bị khóa cứng không bao giờ giải bài hay tự sửa điểm.
 - **Prompt tạo hình ảnh minh họa (Gemini Image):**
@@ -195,7 +195,7 @@
 - **Tiêu đề & Người trình bày:** **KẾ HOẠCH DEMO (5–10 PHÚT) & HƯỚNG PHÁT TRIỂN** — *Người trình bày:* `[CẦN BỔ SUNG: Thành viên 4]`
 - **Nội dung cô đọng trên slide:**
   - **Kịch bản Demo:** (1) HS hỏi câu Lớp 6 + câu ngoài phạm vi Hóa/Sinh; (2) HS làm trắc nghiệm & ôn câu sai; (3) GV tạo đề 3 dạng + mở phòng thi + hỏi Trợ lý AI GV.
-  - **Hạn chế hiện tại:** Kho vector `768d` chưa dựng đầy đủ; `4` câu thiếu ảnh; SQLite đặt trên OneDrive.
+  - **Hạn chế hiện tại:** Kho vector `768d` (`vat_ly_canh_dieu_gemini`) mới nạp `420/2.780` vector; `4` câu thiếu ảnh; SQLite đặt trên OneDrive.
   - **Hướng phát triển:** Thao tác qua chat có xác nhận, giới hạn kép BTVN, nộp ảnh bài tự luận.
 - **Lời dẫn thuyết trình (Speaker Notes) `[8:45 – 9:25 | 40 giây]`:**
   > Trong video và phần Demo trực tiếp, nhóm trình diễn 3 luồng: Học sinh hỏi bài có trích nguồn và bị chặn khi hỏi ngoài môn; Học sinh làm trắc nghiệm 3 dạng; và Giáo viên tạo đề, mở phòng thi cùng Trợ lý AI. Nhóm cũng thẳng thắn nhìn nhận các hạn chế như cần dựng lại kho vector 768 chiều, bổ sung 4 ảnh còn thiếu và định hướng nâng cấp nộp ảnh bài tự luận trong tương lai.
@@ -207,10 +207,10 @@
 ## SLIDE 16 — Kết luận, Phân công đóng góp & Cảm ơn / Q&A
 - **Tiêu đề & Người trình bày:** **KẾT LUẬN, PHÂN CÔNG ĐÓNG GÓP & Q&A** — *Người trình bày:* `[CẦN BỔ SUNG: Thành viên 4]`
 - **Nội dung cô đọng trên slide:**
-  - **Kết quả đạt được:** Hệ thống hoàn chỉnh với `2.484` câu hỏi, `0` link ảnh gãy, `Hit@5 = 90%`, giao diện GV–HS tách bạch.
+  - **Kết quả đạt được:** Hệ thống hoàn chỉnh với `2.780` nút sạch (`2.451` câu hỏi), `4.448/4.448` ảnh khớp tệp thật (`0` link gãy), `Hit@5 = 90%`, giao diện GV–HS tách bạch.
   - **Phân công đóng góp (100%):** `[CẦN BỔ SUNG: TV1 (...%) · TV2 (...%) · TV3 (...%) · TV4 (...%)]`.
   - **Cảm ơn Quý Thầy/Cô & Các bạn đã lắng nghe — Mời đặt câu hỏi (Q&A: 5 phút).**
 - **Lời dẫn thuyết trình (Speaker Notes) `[9:25 – 10:00 | 35 giây]`:**
-  > Tổng kết lại, PhiTutor đã đáp ứng đầy đủ các tiêu chí của học phần Khai phá dữ liệu từ xây dựng kho tri thức 2.484 câu hỏi sạch, thiết kế pipeline RAG chống ảo giác đến hoàn thiện ứng dụng thực tế cho cả học sinh và giáo viên. Nhóm xin chân thành cảm ơn sự hướng dẫn của Giảng viên và sự lắng nghe của cả lớp. Chúng em rất mong nhận được góp ý và câu hỏi từ Quý Thầy/Cô và các bạn.
+  > Tổng kết lại, PhiTutor đã đáp ứng đầy đủ các tiêu chí của học phần Khai phá dữ liệu từ xây dựng kho tri thức 2.780 nút sạch (2.451 câu hỏi), thiết kế pipeline RAG chống ảo giác đến hoàn thiện ứng dụng thực tế cho cả học sinh và giáo viên. Nhóm xin chân thành cảm ơn sự hướng dẫn của Giảng viên và sự lắng nghe của cả lớp. Chúng em rất mong nhận được góp ý và câu hỏi từ Quý Thầy/Cô và các bạn.
 - **Prompt tạo hình ảnh minh họa (Gemini Image):**
   > `Flat academic closing slide illustration, 16:9 aspect ratio, clean white background, minimalist podium with subtle physics wave lines and speech bubble icons for Q&A, balanced Cerulean Blue (#007BA7) and Jasper Red (#D73B3E) geometric accents, no text.`
