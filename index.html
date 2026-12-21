@@ -1985,14 +1985,26 @@
                     <option value="van_dung">Vận dụng</option>
                   </select>
                 </div>
-                <div class="form-group">
-                  <label for="quizDangSelect">Dạng câu hỏi</label>
-                  <select id="quizDangSelect" onchange="onQuizDangChange()">
-                    <option value="trac_nghiem">Trắc nghiệm</option>
-                    <option value="dung_sai">Đúng / Sai</option>
-                    <option value="tra_loi_ngan">Trả lời ngắn</option>
-                  </select>
-                </div>
+                            <div class="form-group">
+              <label for="quizDangSelect">Dạng câu hỏi</label>
+              <select id="quizDangSelect" onchange="onQuizDangChange()">
+                <option value="trac_nghiem">Trắc nghiệm</option>
+                <option value="dung_sai">Đúng / Sai</option>
+                <option value="tra_loi_ngan">Trả lời ngắn</option>
+                <option value="mixed">Tùy chỉnh số lượng từng dạng...</option>
+              </select>
+              <div id="quizMixedWrap" style="display:none; margin-top:8px; gap:8px; flex-wrap:wrap; align-items:center;">
+                <label style="font-size:12.5px;">TN:
+                  <input type="number" id="quizCountTn" min="0" max="30" value="3" style="width:56px;">
+                </label>
+                <label style="font-size:12.5px;">Đ/S:
+                  <input type="number" id="quizCountDs" min="0" max="20" value="2" style="width:56px;">
+                </label>
+                <label style="font-size:12.5px;">TLN:
+                  <input type="number" id="quizCountTln" min="0" max="20" value="1" style="width:56px;">
+                </label>
+              </div>
+            </div>
                 <div class="form-group">
                   <label for="quizCountSelect">Số câu hỏi</label>
                   <div class="quiz-count-wrap">
@@ -11025,6 +11037,12 @@
     }
 
     function onQuizDangChange() {
+        const dang = document.getElementById("quizDangSelect")?.value || "trac_nghiem";
+  const mixedWrap = document.getElementById("quizMixedWrap");
+  const countSelect = document.getElementById("quizCountSelect");
+  const isMixed = dang === "mixed";
+  if (mixedWrap) mixedWrap.style.display = isMixed ? "flex" : "none";
+  if (countSelect) countSelect.disabled = isMixed;
       if (!quizFilterCache) return;
       onQuizLopChange(false);
       resetPendingQuizOnFilterChange();
@@ -11048,15 +11066,26 @@
       if (!quizFilterCache) {
         await initQuizView();
       }
-      const payload = {
-        user_id: getActiveUserId(),
-        lop: document.getElementById("quizLopSelect")?.value || (state.grade !== "all" ? String(state.grade) : "10"),
-        chuong: document.getElementById("quizChuongSelect")?.value || "",
-        bai: document.getElementById("quizBaiSelect")?.value || "",
-        muc_do: document.getElementById("quizMucDoSelect")?.value || "all",
-        dang_cau_hoi: document.getElementById("quizDangSelect")?.value || "trac_nghiem",
-        so_cau: getSelectedQuizQuestionCount()
-      };
+        const selectedDang = document.getElementById("quizDangSelect")?.value || "trac_nghiem";
+  const isMixed = selectedDang === "mixed";
+  const typeCounts = isMixed ? {
+    trac_nghiem: Math.max(0, parseInt(document.getElementById("quizCountTn")?.value || "0", 10) || 0),
+    dung_sai: Math.max(0, parseInt(document.getElementById("quizCountDs")?.value || "0", 10) || 0),
+    tra_loi_ngan: Math.max(0, parseInt(document.getElementById("quizCountTln")?.value || "0", 10) || 0),
+  } : null;
+
+  const payload = {
+    user_id: getActiveUserId(),
+    lop: document.getElementById("quizLopSelect")?.value || (state.grade !== "all" ? String(state.grade) : "10"),
+    chuong: document.getElementById("quizChuongSelect")?.value || "",
+    bai: document.getElementById("quizBaiSelect")?.value || "",
+    muc_do: document.getElementById("quizMucDoSelect")?.value || "all",
+    dang_cau_hoi: selectedDang,
+    so_cau: isMixed
+      ? (typeCounts.trac_nghiem + typeCounts.dung_sai + typeCounts.tra_loi_ngan)
+      : getSelectedQuizQuestionCount(),
+    type_counts: typeCounts,
+  };
       const ws = document.getElementById("quizWorkspace");
       if (ws) ws.innerHTML = `<div class="formula-card">Đang chuẩn bị bộ câu hỏi luyện tập theo SGK...</div>`;
       try {

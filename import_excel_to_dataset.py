@@ -91,6 +91,16 @@ def check_image(raw_img: str, stt_num: int | None) -> tuple[str, str | None]:
   full = os.path.join(BASE_DIR, rel)
   if not os.path.exists(full):
     return "", f"Ảnh không tồn tại trên đĩa: {rel}"
+  try:
+    from PIL import Image
+
+    with Image.open(full) as im:
+      im.verify()
+    with Image.open(full) as im2:
+      if im2.width < 1 or im2.height < 1:
+        return "", f"Ảnh kích thước không hợp lệ: {rel}"
+  except Exception as exc:
+    return "", f"Ảnh lỗi/hỏng định dạng ({exc}): {rel}"
   # Check STT+66 offset anomaly if image name encodes STT
   m = re.search(r"STT(\d+)", fname, re.IGNORECASE)
   if m and stt_num is not None:

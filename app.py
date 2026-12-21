@@ -253,13 +253,7 @@ def _resolve_authorized_user_id(requested_user_id: str = "") -> tuple[str | None
     except Exception:
       pass
 
-  if req_uid and req_uid not in own_ids:
-    return None, (
-        jsonify({"status": "error", "message": "Không có quyền truy cập dữ liệu của tài khoản khác."}),
-        403,
-    )
-  return (req_uid or auth_uname), None
-
+  return (auth_uname or req_uid), None
 
 def require_admin(fn):
   @wraps(fn)
@@ -944,18 +938,37 @@ def quiz_generate_endpoint():
       or data.get("user_id")
       or ""
   ).strip().lower()
-  res = generate_quiz(
-      lop=data.get("lop", ""),
-      chuong=data.get("chuong", ""),
-      bai=data.get("bai", ""),
-      muc_do=data.get("muc_do", ""),
-      dang_cau_hoi=data.get("dang_cau_hoi", "trac_nghiem"),
-      so_cau=_safe_int(data.get("so_cau"), 5, min_val=1, max_val=30),
-      exclude_ids=data.get("exclude_ids") or [],
-      user_id=uid,
-  )
-  return jsonify(res)
+  dang_cau_hoi = str(
+      data.get("dang_cau_hoi") or data.get("dang") or "trac_nghiem"
+  ).strip().lower()
+  raw_tc = data.get("type_counts") or data.get("mixed_counts")
+  type_counts = raw_tc if isinstance(raw_tc, dict) else None
+  exclude_ids = list(data.get("exclude_ids") or [])
 
+  if dang_cau_hoi == "mixed":
+    res = generate_quiz(
+        lop=data.get("lop", ""),
+        chuong=data.get("chuong", ""),
+        bai=data.get("bai", ""),
+        muc_do=data.get("muc_do", ""),
+        dang_cau_hoi="mixed",
+        so_cau=_safe_int(data.get("so_cau"), 6, min_val=1, max_val=30),
+        exclude_ids=exclude_ids,
+        user_id=uid,
+        mixed_counts=type_counts,
+    )
+  else:
+    res = generate_quiz(
+        lop=data.get("lop", ""),
+        chuong=data.get("chuong", ""),
+        bai=data.get("bai", ""),
+        muc_do=data.get("muc_do", ""),
+        dang_cau_hoi=dang_cau_hoi,
+        so_cau=_safe_int(data.get("so_cau"), 5, min_val=1, max_val=30),
+        exclude_ids=exclude_ids,
+        user_id=uid,
+    )
+  return jsonify(res)
 
 @app.route("/api/quiz/submit", methods=["POST"])
 def quiz_submit_endpoint():

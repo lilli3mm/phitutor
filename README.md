@@ -30,7 +30,7 @@ phitutor/
 ├── manifest.json                 # Cấu hình PWA
 ├── PhiTutor_App.bat              # Trình khởi chạy PWA 1-Click trên Windows (cổng 8000)
 ├── start_app.bat                 # Trình chạy 1-Click trên Windows (cổng 8000 + mở trình duyệt)
-├── mmkg_dataset.json             # Kho tri thức (2.668 nodes) & tập kiểm thử (2.286 eval_samples)
+├── mmkg_dataset.json             # Kho tri thức (2.780 nodes) & tập kiểm thử (2.286 eval_samples)
 ├── tests/                        # Bộ kịch bản kiểm thử tương tác chat & RAG tách biệt
 │   ├── rag_edge_cases.json       # 18 tình huống bẫy/biên (greeting, OOS, thiếu dữ kiện, cô lập lớp, ảnh, MCQ)
 │   └── golden_chat_tests.json    # 21 câu hỏi chuẩn mực phủ đủ 7 khối lớp 6–12
@@ -71,6 +71,11 @@ phitutor/
 ---
 
 ## 3. Khởi chạy Ứng dụng & Kiểm định
+
+> **Lưu ý khi chạy lần đầu:** Nếu giải nén từ bản nộp bài sạch chưa có sẵn thư mục `chroma_db/`, hãy chạy lệnh lập chỉ mục vector trước khi mở ứng dụng:
+> ```bash
+> python build_db.py --sync-gemini
+> ```
 
 ### Cách 1: 1-Click trên Windows
 - Bấm đúp `PhiTutor_App.bat` (mở dạng App PWA) hoặc `start_app.bat`. Hệ thống khởi động Flask tại `http://127.0.0.1:8000` và mở ứng dụng.

@@ -107,7 +107,22 @@ def _extract_fail_diagnostics(details: list[str]) -> list[str]:
     ]
   return picked[:6]
 
-
+def _verify_image_integrity(full_path: str, min_side: int = 1) -> str | None:
+  """Read-only Pillow integrity check (header + dimensions); returns error or None."""
+  try:
+    from PIL import Image
+  except Exception:
+    return None
+  try:
+    with Image.open(full_path) as im:
+      im.verify()
+    with Image.open(full_path) as im2:
+      w, h = im2.size
+      if w < min_side or h < min_side:
+        return f"kích thước quá nhỏ ({w}x{h})"
+  except Exception as exc:
+    return f"ảnh hỏng/không đọc được ({exc})"
+  return None
 def _check_external_edge_images() -> tuple[int, list[str]]:
   """Validate image_fixture paths in tests/rag_edge_cases.json when present."""
   if not os.path.exists(EDGE_CASES_PATH):

@@ -1204,6 +1204,7 @@ def generate_quiz(
     exclude_ids: list[str] | None = None,
     strict_topic: bool = False,
     user_id: str = "",
+    mixed_counts: dict | None = None,
 ) -> dict:
   bank = load_question_bank(only_physics=True)
   exclude_set = set(exclude_ids or [])
@@ -1217,6 +1218,57 @@ def generate_quiz(
   muc_do_c = str(muc_do or "").strip().lower()
   dang_c = str(dang_cau_hoi or "trac_nghiem").strip().lower()
   requested_count = max(1, min(int(so_cau or 5), 30))
+  if dang_c == "mixed":
+      mc = mixed_counts or {}
+      counts = {
+          "trac_nghiem": max(0, min(int(mc.get("trac_nghiem", 0) or 0), 30)),
+          "dung_sai": max(0, min(int(mc.get("dung_sai", 0) or 0), 20)),
+          "tra_loi_ngan": max(0, min(int(mc.get("tra_loi_ngan", 0) or 0), 20)),
+      }
+      if sum(counts.values()) <= 0:
+        counts = {"trac_nghiem": 3, "dung_sai": 2, "tra_loi_ngan": 1}
+
+      picked_all: list[dict] = []
+      used_ids = set(exclude_ids or [])
+      for fmt_key, fmt_cnt in counts.items():
+        if fmt_cnt <= 0:
+          continue
+        sub = generate_quiz(
+            lop=lop,
+            chuong=chuong,
+            bai=bai,
+            muc_do=muc_do,
+            dang_cau_hoi=fmt_key,
+            so_cau=fmt_cnt,
+            exclude_ids=list(used_ids),
+            strict_topic=strict_topic,
+            user_id=user_id,
+        )
+        for q in sub.get("questions", []):
+          picked_all.append(q)
+          used_ids.add(q["id"])
+
+      if not picked_all:
+        return {
+            "status": "empty",
+            "questions": [],
+            "total_available": 0,
+            "requested_count": sum(counts.values()),
+            "exact_match_count": 0,
+            "supplemented_count": 0,
+            "message": "Hiện chưa có câu hỏi phù hợp cho bộ lọc tùy chỉnh bạn chọn.",
+        }
+      random.shuffle(picked_all)
+      return {
+          "status": "ok",
+          "questions": picked_all,
+          "total_available": len(picked_all),
+          "exact_available": len(picked_all),
+          "requested_count": sum(counts.values()),
+          "exact_match_count": len(picked_all),
+          "supplemented_count": 0,
+          "message": f"Đã tạo đề tùy chỉnh {len(picked_all)}/{sum(counts.values())} câu (TN/Đ-S/TLN).",
+      }
 
   def _match_grade_and_dang(q: dict) -> bool:
     if q["id"] in exclude_set:
